@@ -233,13 +233,14 @@
       <div id="OrderReceiptPrint">
         <div id="invoice-POS-order">
           <center>
-            <h3>{{ setting && setting.store_name ? setting.store_name : 'Toko' }}</h3>
+            <h3>{{ setting && setting.store_name ? setting.store_name : '' }}</h3>
             <p>{{ setting && setting.location_store ? setting.location_store : '' }}<br/>Telp: {{ setting && setting.contact ? setting.contact : '-' }}</p>
           </center>
           <hr/>
           <p v-if="receiptOrder">
             No: {{ receiptOrder.invoice_number }}<br/>
             Waktu: {{ formatOrderTime(receiptOrder) }}<br/>
+            Pelanggan: {{ receiptOrder.customer_name || 'Umum' }}<br/>
             Platform: {{ receiptOrder.platform || 'Offline Store' }} · {{ receiptOrder.payment_method }}
           </p>
           <table v-if="receiptOrder && receiptOrder.details" style="width: 100%; font-size: 11px;">
@@ -251,11 +252,18 @@
           <hr/>
           <div v-if="receiptOrder" style="font-size: 11px; text-align: right;">
             <div>Subtotal: Rp {{ Number(receiptOrder.subtotal || 0).toLocaleString('id-ID') }}</div>
-            <div v-if="Number(receiptOrder.discount_amount || 0) > 0">Diskon: -Rp {{ Number(receiptOrder.discount_amount).toLocaleString('id-ID') }}</div>
-            <div>PPN: Rp {{ Number(receiptOrder.tax || 0).toLocaleString('id-ID') }}</div>
+            <div v-if="Number(receiptOrder.discount_amount || 0) > 0">
+              Diskon: -Rp {{ Number(receiptOrder.discount_amount).toLocaleString('id-ID') }}
+            </div>
+            <div v-if="getReceiptPlatformDeduction(receiptOrder) > 0">
+              Potongan/Pajak {{ receiptOrder.platform }}: -Rp {{ Number(getReceiptPlatformDeduction(receiptOrder)).toLocaleString('id-ID') }}
+            </div>
+            <div v-else>
+              PPN ({{ setting && setting.tax ? setting.tax : 0 }}%): Rp {{ Number(receiptOrder.tax || 0).toLocaleString('id-ID') }}
+            </div>
             <strong>Total: Rp {{ Number(receiptOrder.total_bill || 0).toLocaleString('id-ID') }}</strong>
           </div>
-          <center><p style="margin-top: 8px;">{{ setting && setting.receipt_footer ? setting.receipt_footer : 'Terima kasih' }}</p></center>
+          <center><p style="margin-top: 8px;">{{ setting && setting.receipt_footer ? setting.receipt_footer : '' }}</p></center>
         </div>
       </div>
     </div>
@@ -352,6 +360,23 @@ export default {
     ]);
   },
   methods: {
+    getReceiptPlatformDeduction(order) {
+      if (!order) return 0;
+      const explicitTax = Number(order.supplier_sales_tax || 0);
+      if (explicitTax > 0) {
+        return Math.round(explicitTax * 100) / 100;
+      }
+      const platform = String(order.platform || '').trim().toLowerCase();
+      const isMarketplace = ['shopee', 'tokopedia'].includes(platform)
+        || (platform && !['offline store', 'offline', 'pos', 'toko'].includes(platform));
+      if (!isMarketplace) return 0;
+
+      const subtotal = Number(order.subtotal || 0);
+      const discount = Number(order.discount_amount || 0);
+      const totalBill = Number(order.total_bill || 0);
+      const afterDiscount = Math.max(0, subtotal - discount);
+      return Math.max(0, Math.round((afterDiscount - totalBill) * 100) / 100);
+    },
     async ensureSettingsLoaded() {
       if (this.setting && this.setting.store_name) return;
       try {

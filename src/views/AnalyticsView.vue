@@ -321,7 +321,9 @@
       <div class="d-flex flex-wrap justify-space-between align-center mb-3">
         <div class="mb-2 mb-md-0">
           <div class="subtitle-1 font-weight-bold">Grafik Tren Penjualan &amp; Net Profit Harian</div>
-          <div class="caption grey--text">Pergerakan {{ chartMetric === 'total' ? 'omzet' : 'net profit' }} harian dalam {{ period }} terakhir</div>
+          <div class="caption grey--text">
+            Arahkan kursor atau sentuh grafik untuk melihat detail {{ chartMetric === 'total' ? 'omzet' : 'net profit' }} harian ({{ period }})
+          </div>
         </div>
         <div class="d-flex align-center">
           <v-btn-toggle v-model="chartMetric" mandatory dense color="#0f4c3a" class="rounded-lg">
@@ -337,43 +339,170 @@
 
       <div v-else>
         <div
-          class="d-flex flex-wrap mb-3 pa-3 rounded-xl"
+          class="d-flex flex-wrap justify-space-between align-center mb-3 pa-3 rounded-xl"
           :style="{ backgroundColor: $vuetify.theme.dark ? '#2d2d2d' : '#f5f5f5' }"
         >
-          <div class="mr-6 mb-2 mb-md-0">
-            <div class="caption grey--text">
-              Puncak {{ chartMetric === 'total' ? 'Omzet' : 'Net Profit' }} ({{ peakDay.label }})
+          <div class="d-flex flex-wrap">
+            <div class="mr-6 mb-2 mb-md-0">
+              <div class="caption grey--text">
+                Puncak {{ chartMetric === 'total' ? 'Omzet' : 'Net Profit' }} ({{ peakDay.label }})
+              </div>
+              <div class="subtitle-2 font-weight-bold teal--text text--lighten-2 tabular-num">
+                Rp {{ Number(peakDay[chartMetric] || 0).toLocaleString('id-ID') }}
+              </div>
             </div>
-            <div class="subtitle-2 font-weight-bold teal--text text--lighten-2 tabular-num">
-              Rp {{ Number(peakDay[chartMetric] || 0).toLocaleString('id-ID') }}
+            <div>
+              <div class="caption grey--text">
+                Rata-rata {{ chartMetric === 'total' ? 'Omzet' : 'Net Profit' }} / Hari
+              </div>
+              <div class="subtitle-2 font-weight-bold tabular-num">
+                Rp {{ dailyAverage.toLocaleString('id-ID') }}
+              </div>
             </div>
           </div>
-          <div>
-            <div class="caption grey--text">
-              Rata-rata {{ chartMetric === 'total' ? 'Omzet' : 'Net Profit' }} / Hari
+
+          <transition name="fade-fast">
+            <div v-if="activeDailyPoint" class="mt-2 mt-sm-0 text-sm-right">
+              <div
+                class="caption font-weight-bold"
+                :class="chartMetric === 'total' ? 'teal--text text--lighten-2' : 'orange--text text--lighten-2'"
+              >
+                {{ activeDailyPoint.label }}
+              </div>
+              <div class="subtitle-2 font-weight-bold tabular-num">
+                Rp {{ Number(activeDailyPoint[chartMetric] || 0).toLocaleString('id-ID') }}
+              </div>
             </div>
-            <div class="subtitle-2 font-weight-bold tabular-num">
-              Rp {{ dailyAverage.toLocaleString('id-ID') }}
-            </div>
-          </div>
+          </transition>
         </div>
 
-        <transition name="fade-fast" mode="out-in">
-          <v-sparkline
+        <div
+          ref="dailyChartWrap"
+          class="daily-chart-container"
+          @mousemove="onDailyChartPointer"
+          @touchstart.passive="onDailyChartPointer"
+          @touchmove.passive="onDailyChartPointer"
+          @mouseleave="hoveredDayIndex = null"
+          @touchend="hoveredDayIndex = null"
+        >
+          <svg
             :key="chartKey"
-            :value="chartValues"
-            :gradient="chartMetric === 'total' ? ['#0f4c3a', '#43a047'] : ['#f5820d', '#ffb74d']"
-            :smooth="10"
-            :padding="12"
-            :line-width="3"
-            stroke-linecap="round"
-            gradient-direction="top"
-            type="trend"
-            auto-draw
-            :auto-draw-duration="750"
-            height="110"
-          ></v-sparkline>
-        </transition>
+            viewBox="0 0 800 180"
+            preserveAspectRatio="none"
+            class="daily-chart-svg"
+          >
+            <defs>
+              <linearGradient :id="'dailyGrad-' + chartMetric" x1="0" y1="0" x2="0" y2="1">
+                <stop
+                  offset="0%"
+                  :stop-color="chartMetric === 'total' ? '#0f4c3a' : '#f5820d'"
+                  stop-opacity="0.30"
+                />
+                <stop
+                  offset="100%"
+                  :stop-color="chartMetric === 'total' ? '#43a047' : '#ffb74d'"
+                  stop-opacity="0.02"
+                />
+              </linearGradient>
+            </defs>
+
+            <line
+              v-for="g in [26, 88, 150]"
+              :key="g"
+              x1="12"
+              :y1="g"
+              x2="788"
+              :y2="g"
+              :stroke="$vuetify.theme.dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)'"
+              stroke-dasharray="4 4"
+              stroke-width="1"
+            />
+
+            <path
+              v-if="dailyChartAreaPath"
+              :d="dailyChartAreaPath"
+              :fill="'url(#dailyGrad-' + chartMetric + ')'"
+            />
+
+            <path
+              v-if="dailyChartLinePath"
+              :d="dailyChartLinePath"
+              fill="none"
+              :stroke="chartMetric === 'total' ? '#0f4c3a' : '#f5820d'"
+              stroke-width="3.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+
+            <g v-if="dailyChartPoints.length > 0 && dailyChartPoints.length <= 35">
+              <circle
+                v-for="(pt, idx) in dailyChartPoints"
+                :key="idx"
+                :cx="pt.x"
+                :cy="pt.y"
+                :r="hoveredDayIndex === idx ? 6 : 3"
+                :fill="chartMetric === 'total' ? '#0f4c3a' : '#f5820d'"
+              />
+            </g>
+
+            <g v-if="activeDailyCoords">
+              <line
+                :x1="activeDailyCoords.x"
+                y1="14"
+                :x2="activeDailyCoords.x"
+                y2="156"
+                :stroke="chartMetric === 'total' ? '#0f4c3a' : '#f5820d'"
+                stroke-width="1.5"
+                stroke-dasharray="3 3"
+              />
+              <circle
+                :cx="activeDailyCoords.x"
+                :cy="activeDailyCoords.y"
+                r="10"
+                :fill="chartMetric === 'total' ? '#0f4c3a' : '#f5820d'"
+                fill-opacity="0.22"
+                class="pulse-ring"
+              />
+              <circle
+                :cx="activeDailyCoords.x"
+                :cy="activeDailyCoords.y"
+                r="6"
+                :fill="$vuetify.theme.dark ? '#1e1e1e' : '#ffffff'"
+                :stroke="chartMetric === 'total' ? '#0f4c3a' : '#f5820d'"
+                stroke-width="3"
+              />
+            </g>
+          </svg>
+
+          <transition name="tooltip-pop">
+            <div
+              v-if="activeDailyPoint && activeDailyCoords"
+              class="daily-chart-tooltip elevation-4"
+              :class="$vuetify.theme.dark ? 'grey darken-4 white--text' : 'white grey--text text--darken-4'"
+              :style="dailyTooltipStyle"
+            >
+              <div class="caption font-weight-bold mb-1">
+                {{ activeDailyPoint.label }}
+                <span v-if="activeDailyPoint.transactions !== undefined" class="grey--text font-weight-regular">
+                  ({{ activeDailyPoint.transactions }} order)
+                </span>
+              </div>
+              <div class="caption d-flex justify-space-between tabular-num">
+                <span class="grey--text mr-3">Omzet:</span>
+                <span class="font-weight-bold">Rp {{ Number(activeDailyPoint.total || 0).toLocaleString('id-ID') }}</span>
+              </div>
+              <div class="caption d-flex justify-space-between tabular-num">
+                <span class="grey--text mr-3">Net Profit:</span>
+                <span
+                  class="font-weight-bold"
+                  :class="Number(activeDailyPoint.profit || 0) >= 0 ? 'teal--text text--lighten-1' : 'red--text'"
+                >
+                  Rp {{ Number(activeDailyPoint.profit || 0).toLocaleString('id-ID') }}
+                </span>
+              </div>
+            </div>
+          </transition>
+        </div>
 
         <div class="d-flex justify-space-between caption grey--text px-2 mt-1">
           <span>{{ dailyTrend[0] ? dailyTrend[0].label : '' }}</span>
@@ -592,6 +721,7 @@ export default {
     selectedYear: new Date().getFullYear(),
     chartMetric: 'total',
     monthlyMetric: 'net_profit',
+    hoveredDayIndex: null,
     isLoading: false,
     errorMessage: '',
     analyticsData: null,
@@ -740,6 +870,83 @@ export default {
       const sum = this.chartValues.reduce((a, b) => a + b, 0);
       return Math.round(sum / this.dailyTrend.length);
     },
+    dailyChartPoints() {
+      const list = this.dailyTrend;
+      if (!list.length) return [];
+
+      const values = list.map((d) => Number(d[this.chartMetric] || 0));
+      const minVal = Math.min(0, ...values);
+      const maxVal = Math.max(0, ...values);
+      const range = maxVal - minVal;
+
+      const padX = 12;
+      const padTop = 24;
+      const padBottom = 24;
+      const width = 800 - padX * 2;
+      const height = 180 - padTop - padBottom;
+      const baselineY = padTop + height;
+
+      return list.map((item, idx) => {
+        const val = Number(item[this.chartMetric] || 0);
+        const ratioX = list.length === 1 ? 0.5 : idx / (list.length - 1);
+        const y = range > 0
+          ? padTop + height - ((val - minVal) / range) * height
+          : baselineY - 4;
+
+        return {
+          x: Number((padX + ratioX * width).toFixed(2)),
+          y: Number(Math.max(padTop, Math.min(baselineY, y)).toFixed(2)),
+          data: item,
+        };
+      });
+    },
+    dailyChartLinePath() {
+      const pts = this.dailyChartPoints;
+      if (!pts.length) return '';
+      if (pts.length === 1) return `M ${pts[0].x - 12} ${pts[0].y} L ${pts[0].x + 12} ${pts[0].y}`;
+
+      let d = `M ${pts[0].x} ${pts[0].y}`;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i === 0 ? i : i - 1];
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
+
+        const cp1x = p1.x + (p2.x - p0.x) / 6;
+        const cp1y = p1.y + (p2.y - p0.y) / 6;
+        const cp2x = p2.x - (p3.x - p1.x) / 6;
+        const cp2y = p2.y - (p3.y - p1.y) / 6;
+
+        d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x} ${p2.y}`;
+      }
+      return d;
+    },
+    dailyChartAreaPath() {
+      const pts = this.dailyChartPoints;
+      if (!pts.length || !this.dailyChartLinePath) return '';
+      const last = pts[pts.length - 1];
+      const first = pts[0];
+      return `${this.dailyChartLinePath} L ${last.x} 156 L ${first.x} 156 Z`;
+    },
+    activeDailyCoords() {
+      if (this.hoveredDayIndex === null) return null;
+      return this.dailyChartPoints[this.hoveredDayIndex] || null;
+    },
+    activeDailyPoint() {
+      return this.activeDailyCoords ? this.activeDailyCoords.data : null;
+    },
+    dailyTooltipStyle() {
+      if (!this.activeDailyCoords) return {};
+      const pctX = (this.activeDailyCoords.x / 800) * 100;
+      let translateX = '-50%';
+      if (pctX < 18) translateX = '-10%';
+      else if (pctX > 82) translateX = '-90%';
+
+      return {
+        left: `${pctX}%`,
+        transform: `translateX(${translateX})`,
+      };
+    },
     peakHours() {
       return this.analyticsData && Array.isArray(this.analyticsData.peak_hours)
         ? this.analyticsData.peak_hours
@@ -829,6 +1036,7 @@ export default {
   },
   watch: {
     chartMetric() {
+      this.hoveredDayIndex = null;
       this.chartNonce += 1;
     },
   },
@@ -850,6 +1058,33 @@ export default {
         return `${sign}${Math.round(abs / 1000)}rb`;
       }
       return `${sign}${abs}`;
+    },
+    onDailyChartPointer(event) {
+      const pts = this.dailyChartPoints;
+      const wrap = this.$refs.dailyChartWrap;
+      if (!pts.length || !wrap) return;
+
+      const clientX = event.touches && event.touches.length
+        ? event.touches[0].clientX
+        : event.clientX;
+      if (clientX === undefined) return;
+
+      const rect = wrap.getBoundingClientRect();
+      if (!rect.width) return;
+
+      const relX = Math.max(0, Math.min(rect.width, clientX - rect.left));
+      const svgX = (relX / rect.width) * 800;
+
+      let closestIdx = 0;
+      let minDist = Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const dist = Math.abs(pts[i].x - svgX);
+        if (dist < minDist) {
+          minDist = dist;
+          closestIdx = i;
+        }
+      }
+      this.hoveredDayIndex = closestIdx;
     },
     clearAnimations() {
       if (Array.isArray(this.rafIds)) {
@@ -906,6 +1141,7 @@ export default {
       const seq = ++this.requestSeq;
       this.isLoading = true;
       this.errorMessage = '';
+      this.hoveredDayIndex = null;
       try {
         const res = await apiClient.get('/analytics/dashboard', {
           params: {
@@ -1033,6 +1269,59 @@ export default {
   filter: brightness(1.08);
 }
 
+.daily-chart-container {
+  position: relative;
+  width: 100%;
+  height: 180px;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.daily-chart-svg {
+  width: 100%;
+  height: 180px;
+  display: block;
+}
+
+.daily-chart-tooltip {
+  position: absolute;
+  top: 6px;
+  z-index: 5;
+  min-width: 175px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(128, 128, 128, 0.2);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.pulse-ring {
+  animation: pulseDot 1.4s ease-out infinite;
+}
+
+.tooltip-pop-enter-active,
+.tooltip-pop-leave-active {
+  transition: opacity 0.16s ease, top 0.16s ease;
+}
+
+.tooltip-pop-enter,
+.tooltip-pop-leave-to {
+  opacity: 0;
+  top: 12px;
+}
+
+@keyframes pulseDot {
+  0% {
+    r: 6;
+    fill-opacity: 0.35;
+  }
+  100% {
+    r: 14;
+    fill-opacity: 0;
+  }
+}
+
 .product-row {
   transition: background-color 0.18s ease, transform 0.18s ease;
 }
@@ -1076,7 +1365,8 @@ export default {
   .anim-fade-up,
   .anim-stagger,
   .live-dot,
-  .spin-refresh {
+  .spin-refresh,
+  .pulse-ring {
     animation: none !important;
   }
   .kpi-card,

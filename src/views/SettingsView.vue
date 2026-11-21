@@ -2,7 +2,7 @@
   <v-container fluid class="pa-3 pa-md-5">
     <div class="mb-4">
       <h1 class="headline font-weight-bold">Pengaturan</h1>
-      <div class="caption grey--text text--darken-1">Identitas toko, pajak, logo aplikasi, QRIS pembayaran, dan format struk thermal.</div>
+      <div class="caption grey--text text--darken-1">Identitas toko, pajak, alokasi dana CSR, logo aplikasi, QRIS pembayaran, dan format struk thermal.</div>
     </div>
 
     <v-alert v-if="errorMessage" type="error" dense outlined class="rounded-lg mb-4">
@@ -22,11 +22,10 @@
         <div class="caption font-weight-bold mb-1">Alamat toko</div>
         <v-text-field v-model="form.location_store" outlined dense class="rounded-lg"></v-text-field>
 
+        <div class="caption font-weight-bold mb-1">Kontak</div>
+        <v-text-field v-model="form.contact" outlined dense class="rounded-lg"></v-text-field>
+
         <v-row>
-          <v-col cols="12" md="6">
-            <div class="caption font-weight-bold mb-1">Kontak</div>
-            <v-text-field v-model="form.contact" outlined dense class="rounded-lg"></v-text-field>
-          </v-col>
           <v-col cols="12" md="6">
             <div class="caption font-weight-bold mb-1">Pajak (%)</div>
             <v-text-field
@@ -40,10 +39,26 @@
               class="rounded-lg"
             ></v-text-field>
           </v-col>
+          <v-col cols="12" md="6">
+            <div class="caption font-weight-bold mb-1">Alokasi Dana CSR (% Net Keuntungan)</div>
+            <v-text-field
+              v-model.number="form.csr_percentage"
+              type="number"
+              step="0.01"
+              min="0"
+              max="100"
+              suffix="%"
+              outlined
+              dense
+              class="rounded-lg"
+              hint="Dihitung dari (Total Bersih - Modal/HPP) saat order lunas"
+              persistent-hint
+            ></v-text-field>
+          </v-col>
         </v-row>
 
         <!-- Bagian Unggah Logo Aplikasi -->
-        <div class="caption font-weight-bold mb-1">Logo Aplikasi Toko</div>
+        <div class="caption font-weight-bold mb-1 mt-2">Logo Aplikasi Toko</div>
         <div class="d-flex flex-wrap align-center mb-3">
           <v-avatar v-if="displayLogoUrl" size="64" class="mr-4 mb-2 grey lighten-3 rounded-lg" tile>
             <img :src="displayLogoUrl" alt="Logo Toko" style="object-fit: cover;" />
@@ -146,6 +161,7 @@ function defaultForm() {
     location_store: '',
     contact: '',
     tax: 11,
+    csr_percentage: 0,
     logo_path_url: '',
     qris_path_url: '',
     receipt_width: '58 mm',
@@ -217,11 +233,15 @@ export default {
       const parsedTax = data.tax !== undefined && data.tax !== null && data.tax !== ''
         ? Number(data.tax)
         : base.tax;
+      const parsedCsr = data.csr_percentage !== undefined && data.csr_percentage !== null && data.csr_percentage !== ''
+        ? Number(data.csr_percentage)
+        : base.csr_percentage;
 
       this.form = {
         ...base,
         ...data,
         tax: Number.isNaN(parsedTax) ? base.tax : parsedTax,
+        csr_percentage: Number.isNaN(parsedCsr) ? base.csr_percentage : parsedCsr,
         logo_path_url: data.logo_path_url || '',
         qris_path_url: data.qris_path_url || '',
         receipt_width: data.receipt_width || base.receipt_width,
@@ -275,11 +295,15 @@ export default {
         const taxVal = Number(this.form.tax);
         const safeTax = Number.isNaN(taxVal) ? 0 : Math.min(100, Math.max(0, taxVal));
 
+        const csrVal = Number(this.form.csr_percentage);
+        const safeCsr = Number.isNaN(csrVal) ? 0 : Math.min(100, Math.max(0, csrVal));
+
         const formData = new FormData();
         formData.append('store_name', (this.form.store_name || '').trim());
         formData.append('location_store', this.form.location_store || '');
         formData.append('contact', this.form.contact || '');
         formData.append('tax', String(safeTax));
+        formData.append('csr_percentage', String(safeCsr));
         formData.append('receipt_width', this.form.receipt_width || '58 mm');
         formData.append('receipt_footer', this.form.receipt_footer || '');
 

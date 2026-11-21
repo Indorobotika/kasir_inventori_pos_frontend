@@ -92,45 +92,36 @@
               }"
               @click="addToCart(prod)"
             >
-              <div class="grey lighten-3 d-flex align-center justify-center position-relative cover-box" style="height: 105px; overflow: hidden;">
+              <div class="cover-box" :style="{ backgroundColor: $vuetify.theme.dark ? '#2a2a2a' : '#f2f4f3' }">
                 <img
                   v-if="prod.cover"
                   :src="prod.cover"
                   alt="Cover"
                   class="cover-img"
-                  style="width: 100%; height: 100%; object-fit: cover;"
                 />
-                <span v-else class="title grey--text font-weight-bold">
-                  {{ prod.title ? prod.title.charAt(0).toUpperCase() : '?' }}
-                </span>
+                <div v-else class="cover-placeholder">
+                  <span class="title grey--text font-weight-bold">
+                    {{ prod.title ? prod.title.charAt(0).toUpperCase() : '?' }}
+                  </span>
+                </div>
 
+                <!-- Badge Tipe Produk Mengambang di Pojok Kiri Atas -->
                 <v-chip
-                  v-if="isRecipe(prod)"
                   x-small
-                  :color="$vuetify.theme.dark ? 'purple darken-4' : 'purple lighten-5'"
-                  :class="$vuetify.theme.dark ? 'purple--text text--lighten-3' : 'purple--text'"
-                  class="font-weight-bold position-absolute"
-                  style="top: 6px; left: 6px;"
+                  :color="getTypeBadge(prod).bg"
+                  :class="getTypeBadge(prod).text"
+                  class="font-weight-bold floating-badge-left"
                 >
-                  RESEP
+                  {{ getTypeBadge(prod).label }}
                 </v-chip>
-                <v-chip
-                  v-else-if="prod.source_type === 'raw_material'"
-                  x-small
-                  :color="$vuetify.theme.dark ? 'teal darken-4' : 'teal lighten-5'"
-                  :class="$vuetify.theme.dark ? 'teal--text text--lighten-3' : 'teal--text'"
-                  class="font-weight-bold position-absolute"
-                  style="top: 6px; left: 6px;"
-                >
-                  BAHAN
-                </v-chip>
+
+                <!-- Badge Stok Habis Mengambang di Pojok Kanan Atas -->
                 <v-chip
                   v-if="isOutOfStock(prod)"
                   x-small
                   :color="$vuetify.theme.dark ? 'red darken-4' : 'red lighten-5'"
                   :class="$vuetify.theme.dark ? 'red--text text--lighten-3' : 'red--text'"
-                  class="font-weight-bold position-absolute"
-                  style="top: 6px; right: 6px;"
+                  class="font-weight-bold floating-badge-right"
                 >
                   HABIS
                 </v-chip>
@@ -294,6 +285,28 @@ export default {
     isRecipe(prod) {
       return (prod.product_type || prod.type || '').toLowerCase() === 'resep';
     },
+    getTypeBadge(prod) {
+      const dark = this.$vuetify.theme.dark;
+      if (this.isRecipe(prod)) {
+        return {
+          label: 'RESEP',
+          bg: dark ? 'purple darken-4' : 'purple lighten-5',
+          text: dark ? 'purple--text text--lighten-3' : 'purple--text text--darken-2',
+        };
+      }
+      if (prod.source_type === 'raw_material') {
+        return {
+          label: 'BAHAN',
+          bg: dark ? 'teal darken-4' : 'teal lighten-5',
+          text: dark ? 'teal--text text--lighten-3' : 'teal--text text--darken-2',
+        };
+      }
+      return {
+        label: 'RETAIL',
+        bg: dark ? 'blue darken-4' : 'blue lighten-5',
+        text: dark ? 'blue--text text--lighten-3' : 'blue--text text--darken-2',
+      };
+    },
     isOutOfStock(prod) {
       if (this.isRecipe(prod)) return false;
       return prod.stock !== null && prod.stock !== undefined && Number(prod.stock) <= 0;
@@ -373,6 +386,50 @@ export default {
 
 .tabular-num {
   font-variant-numeric: tabular-nums;
+}
+
+/* Area gambar penuh tanpa celah kosong */
+.cover-box {
+  position: relative;
+  width: 100%;
+  height: 112px;
+  overflow: hidden;
+}
+
+.cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cover-placeholder {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.floating-badge-left {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+
+.floating-badge-right {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
 }
 
 /* Transisi masuk header & filter */
@@ -459,10 +516,6 @@ export default {
 .product-card.is-pressed {
   transform: scale(0.96);
   border-color: #0f4c3a !important;
-}
-
-.cover-img {
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .product-card:not(.is-out):hover .cover-img {

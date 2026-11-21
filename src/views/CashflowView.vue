@@ -4,7 +4,7 @@
       <div class="mb-2 mb-md-0">
         <h1 class="headline font-weight-bold">Cashflow</h1>
         <div class="caption grey--text text--darken-1">
-          Pantau uang riil (Cash &amp; Rekening) dari penjualan bersih dan catatan kas.
+          Pantau uang riil (Cash &amp; Rekening) dari penjualan bersih, catatan kas, dan alokasi Dana CSR.
         </div>
       </div>
       <div class="d-flex flex-wrap align-center">
@@ -18,6 +18,15 @@
           :class="$vuetify.theme.dark ? '' : 'white'"
           style="width: 170px;"
         ></v-text-field>
+        <v-btn
+          color="purple darken-2"
+          outlined
+          rounded
+          class="mr-2 mb-2 mb-sm-0"
+          @click="openCsrDisburseDialog"
+        >
+          <v-icon left small>mdi-hand-heart-outline</v-icon> Salurkan CSR
+        </v-btn>
         <v-btn color="#0f4c3a" dark rounded depressed @click="openAddDialog">
           <v-icon left small>mdi-plus</v-icon> Catat Kas
         </v-btn>
@@ -28,7 +37,8 @@
       {{ errorMessage }}
     </v-alert>
 
-    <v-row class="mb-4">
+    <!-- Kartu Kas Utama -->
+    <v-row class="mb-3">
       <v-col cols="12" md="4">
         <v-card flat outlined class="pa-4 rounded-xl h-100" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
           <div class="caption grey--text font-weight-bold">KAS MASUK (BERSIH)</div>
@@ -55,6 +65,37 @@
             <span>Cash: Rp {{ cashBalance.toLocaleString('id-ID') }}</span>
             <span>Rekening: Rp {{ bankBalance.toLocaleString('id-ID') }}</span>
           </div>
+        </v-card>
+      </v-col>
+    </v-row>
+
+    <!-- Kartu Dana CSR (% Net Keuntungan) -->
+    <v-row class="mb-4">
+      <v-col cols="12" md="4">
+        <v-card flat outlined class="pa-4 rounded-xl h-100" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
+          <div class="caption grey--text font-weight-bold">DANA CSR TERKUMPUL (BULAN INI)</div>
+          <div class="title font-weight-bold purple--text text--lighten-2 mt-1 tabular-num">
+            Rp {{ csrCollected.toLocaleString('id-ID') }}
+          </div>
+          <div class="caption grey--text mt-1">Dari % net keuntungan order lunas</div>
+        </v-card>
+      </v-col>
+      <v-col cols="12" md="4">
+        <v-card flat outlined class="pa-4 rounded-xl h-100" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
+          <div class="caption grey--text font-weight-bold">DANA CSR TERSALURKAN (BULAN INI)</div>
+          <div class="title font-weight-bold orange--text text--lighten-2 mt-1 tabular-num">
+            Rp {{ csrDisbursed.toLocaleString('id-ID') }}
+          </div>
+          <div class="caption grey--text mt-1">Kas keluar kategori Dana CSR</div>
+        </v-card>
+      </v-col>
+      <v-col cols="12" md="4">
+        <v-card flat outlined class="pa-4 rounded-xl h-100" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
+          <div class="caption grey--text font-weight-bold">SISA SALDO DANA CSR</div>
+          <div class="title font-weight-bold teal--text text--lighten-2 mt-1 tabular-num">
+            Rp {{ csrRemaining.toLocaleString('id-ID') }}
+          </div>
+          <div class="caption grey--text mt-1">Akumulasi tersedia untuk disalurkan</div>
         </v-card>
       </v-col>
     </v-row>
@@ -164,15 +205,27 @@
     <v-dialog v-model="dialog" max-width="420" persistent>
       <v-card class="rounded-xl pa-5" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
         <div class="d-flex justify-space-between align-center mb-3">
-          <h3 class="headline font-weight-bold">Catat Kas</h3>
+          <h3 class="headline font-weight-bold">
+            {{ isCsrDisburseMode ? 'Salurkan Dana CSR' : 'Catat Kas' }}
+          </h3>
           <v-btn icon small :disabled="isSaving" @click="dialog = false"><v-icon>mdi-close</v-icon></v-btn>
         </div>
+
+        <v-alert v-if="isCsrDisburseMode" type="info" dense outlined class="rounded-lg mb-3">
+          Jenis transaksi dikunci sebagai <strong>Kas Keluar (Penyaluran CSR)</strong>. Sisa saldo Dana CSR tersedia: <strong>Rp {{ csrRemaining.toLocaleString('id-ID') }}</strong>
+        </v-alert>
 
         <v-alert v-if="errorMessage" type="error" dense outlined class="rounded-lg mb-3">
           {{ errorMessage }}
         </v-alert>
 
-        <v-btn-toggle v-model="form.type" mandatory color="#0f4c3a" class="d-flex mb-3">
+        <v-btn-toggle
+          v-if="!isCsrDisburseMode"
+          v-model="form.type"
+          mandatory
+          color="#0f4c3a"
+          class="d-flex mb-3"
+        >
           <v-btn value="IN" class="flex-grow-1">Kas Masuk</v-btn>
           <v-btn value="OUT" class="flex-grow-1">Kas Keluar</v-btn>
         </v-btn-toggle>
@@ -194,7 +247,8 @@
         <v-text-field
           v-model="form.category"
           label="Kategori"
-          placeholder="Misal: Belanja Operasional, Tambah Modal"
+          placeholder="Misal: Belanja Operasional, Tambah Modal, Dana CSR"
+          :readonly="isCsrDisburseMode"
           outlined
           dense
           maxlength="100"
@@ -212,6 +266,7 @@
         <v-text-field
           v-model="form.description"
           label="Keterangan"
+          placeholder="Contoh: Bantuan sosial / kegiatan lingkungan..."
           outlined
           dense
           class="rounded-lg"
@@ -224,7 +279,7 @@
           rounded
           depressed
           :loading="isSaving"
-          :disabled="!form.category || !form.category.trim() || Number(form.amount) <= 0"
+          :disabled="!activeCategory || !activeCategory.trim() || Number(form.amount) <= 0"
           @click="saveRecord"
         >
           Simpan
@@ -274,6 +329,7 @@ export default {
     apiSummary: null,
     apiPagination: null,
     dialog: false,
+    isCsrDisburseMode: false,
     isLoading: false,
     isSaving: false,
     deletingId: null,
@@ -282,6 +338,9 @@ export default {
   }),
   computed: {
     ...mapGetters(['cashflows']),
+    activeCategory() {
+      return this.isCsrDisburseMode ? 'Dana CSR' : (this.form.category || '');
+    },
     hasApiPaginatedPayload() {
       return Array.isArray(this.apiRecords) && this.apiPagination !== null;
     },
@@ -328,6 +387,26 @@ export default {
       return this.sourceCashflowList
         .filter((r) => this.detectSource(r) === 'REKENING')
         .reduce((sum, r) => sum + (r.type === 'IN' ? Number(r.amount || 0) : -Number(r.amount || 0)), 0);
+    },
+    csrCollected() {
+      if (this.apiSummary && this.apiSummary.csr_collected !== undefined) {
+        return Number(this.apiSummary.csr_collected || 0);
+      }
+      return 0;
+    },
+    csrDisbursed() {
+      if (this.apiSummary && this.apiSummary.csr_disbursed !== undefined) {
+        return Number(this.apiSummary.csr_disbursed || 0);
+      }
+      return this.sourceCashflowList
+        .filter((r) => r.type === 'OUT' && String(r.category || '').trim().toLowerCase() === 'dana csr')
+        .reduce((s, r) => s + Number(r.amount || 0), 0);
+    },
+    csrRemaining() {
+      if (this.apiSummary && this.apiSummary.csr_remaining !== undefined) {
+        return Number(this.apiSummary.csr_remaining || 0);
+      }
+      return Math.max(0, this.csrCollected - this.csrDisbursed);
     },
     filteredCashflows() {
       return this.sourceCashflowList.filter((item) => {
@@ -430,7 +509,19 @@ export default {
     },
     openAddDialog() {
       this.errorMessage = '';
+      this.isCsrDisburseMode = false;
       this.form = defaultForm();
+      this.dialog = true;
+    },
+    openCsrDisburseDialog() {
+      this.errorMessage = '';
+      this.isCsrDisburseMode = true;
+      this.form = {
+        ...defaultForm(),
+        type: 'OUT',
+        category: 'Dana CSR',
+        amount: 0,
+      };
       this.dialog = true;
     },
     onPerPageChange() {
@@ -485,16 +576,20 @@ export default {
       this.isSaving = true;
       this.errorMessage = '';
       try {
+        const typeToSave = this.isCsrDisburseMode ? 'OUT' : this.form.type;
+        const categoryToSave = this.isCsrDisburseMode ? 'Dana CSR' : this.form.category.trim();
         const sourceLabel = this.form.source === 'REKENING' ? 'Rekening' : 'Cash';
         const rawDesc = (this.form.description || '').trim();
         const finalDesc = rawDesc
           ? `[${sourceLabel}] ${rawDesc}`
-          : `[${sourceLabel}] Catatan kas manual`;
+          : (this.isCsrDisburseMode
+              ? `[${sourceLabel}] Penyaluran Dana CSR`
+              : `[${sourceLabel}] Catatan kas manual`);
 
         const payload = {
-          type: this.form.type,
+          type: typeToSave,
           transaction_date: this.form.transaction_date || getLocalDateString(),
-          category: this.form.category.trim(),
+          category: categoryToSave,
           amount: Number(this.form.amount),
           description: finalDesc,
         };
@@ -504,6 +599,7 @@ export default {
         await this.loadCashflows();
 
         this.dialog = false;
+        this.isCsrDisburseMode = false;
         this.form = defaultForm();
       } catch (err) {
         if (err && err.response && err.response.data && err.response.data.errors) {

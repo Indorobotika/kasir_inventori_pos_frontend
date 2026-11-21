@@ -149,25 +149,37 @@
       </div>
     </v-card>
 
-    <!-- Dialog Kategori Baru -->
-    <v-dialog v-model="dialogCat" max-width="380" persistent>
+    <!-- Dialog Kelola Kategori -->
+    <v-dialog v-model="dialogCat" max-width="400" persistent>
       <v-card class="rounded-xl pa-5" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
         <div class="d-flex justify-space-between align-center mb-3">
           <h3 class="headline font-weight-bold">Kategori Produk</h3>
-          <v-btn icon small :disabled="isSavingCat" @click="dialogCat = false"><v-icon>mdi-close</v-icon></v-btn>
+          <v-btn icon small :disabled="isSavingCat || Boolean(deletingCategoryId)" @click="dialogCat = false">
+            <v-icon>mdi-close</v-icon>
+          </v-btn>
         </div>
+
+        <v-alert v-if="warningMessage" type="warning" dense outlined class="rounded-lg mb-3">
+          {{ warningMessage }}
+        </v-alert>
 
         <v-alert v-if="errorMessage" type="error" dense outlined class="rounded-lg mb-3">
           {{ errorMessage }}
         </v-alert>
 
         <div class="mb-3">
+          <div v-if="categoriesList.length === 0" class="caption grey--text py-1">
+            Belum ada kategori.
+          </div>
           <v-chip
             v-for="cat in categoriesList"
             :key="cat.id"
             small
-            class="mr-1 mb-1"
+            close
+            :disabled="Boolean(deletingCategoryId)"
+            class="mr-1 mb-2"
             :color="$vuetify.theme.dark ? '#2d2d2d' : 'grey lighten-3'"
+            @click:close="deleteCategory(cat)"
           >
             {{ cat.name }}
           </v-chip>
@@ -478,7 +490,9 @@ export default {
     isSavingCat: false,
     isSavingOpname: false,
     deletingId: null,
+    deletingCategoryId: null,
     errorMessage: '',
+    warningMessage: '',
     categoriesList: [],
     rawMaterialsList: [],
     coverFile: null,
@@ -664,6 +678,23 @@ export default {
       }
       return p.category_name || '-';
     },
+    isCategoryUsedByProducts(cat) {
+      const catId = this.normalizeId(cat && cat.id);
+      const catName = String((cat && cat.name) || '').trim().toLowerCase();
+      const allProds = [
+        ...(Array.isArray(this.apiRecords) ? this.apiRecords : []),
+        ...(Array.isArray(this.products) ? this.products : []),
+      ];
+
+      return allProds.some((p) => {
+        const pCatId = this.normalizeId(p.category_id || (p.category && p.category.id));
+        if (catId !== null && pCatId !== null && catId === pCatId) {
+          return true;
+        }
+        const pCatName = String(this.getCategoryName(p) || '').trim().toLowerCase();
+        return catName !== '' && pCatName === catName;
+      });
+    },
     async loadCategories() {
       try {
         const response = await apiClient.get('/categories', {
@@ -742,8 +773,41 @@ export default {
     },
     openCategoryDialog() {
       this.errorMessage = '';
+      this.warningMessage = '';
       this.newCategoryName = '';
       this.dialogCat = true;
+    },
+    async deleteCategory(cat) {
+      if (!cat || cat.id === null || cat.id === undefined) return;
+      this.errorMessage = '';
+      this.warningMessage = '';
+
+      if (this.isCategoryUsedByProducts(cat)) {
+        this.warningMessage = `Kategori "${cat.name}" tidak dapat dihapus karena masih digunakan oleh produk.`;
+        return;
+      }
+
+      this.deletingCategoryId = cat.id;
+      try {
+        await apiClient.delete(`/categories/${cat.id}`);
+        await Promise.all([
+          this.loadCategories(),
+          this.$store.dispatch('fetchPosData'),
+        ]);
+        if (this.normalizeId(this.form.category_id) === this.normalizeId(cat.id)) {
+          this.form.category_id = this.categoriesList.length > 0 ? this.categoriesList[0].id : null;
+        }
+      } catch (err) {
+        const status = err && err.response ? err.response.status : null;
+        const msg = (err && err.response && err.response.data && err.response.data.message) || '';
+        if (status === 409 || status === 422 || /digunakan|dipakai|produk|used|in use/i.test(msg)) {
+          this.warningMessage = msg || `Kategori "${cat.name}" tidak dapat dihapus karena masih dipakai produk.`;
+        } else {
+          this.errorMessage = msg || 'Gagal menghapus kategori.';
+        }
+      } finally {
+        this.deletingCategoryId = null;
+      }
     },
     openAddDialog() {
       this.isEditMode = false;
@@ -835,11 +899,14 @@ export default {
     async saveCategory() {
       this.isSavingCat = true;
       this.errorMessage = '';
+      this.warningMessage = '';
       try {
         await apiClient.post('/categories', { name: this.newCategoryName.trim() });
         this.newCategoryName = '';
-        this.dialogCat = false;
-        await this.loadCategories();
+        await Promise.all([
+          this.loadCategories(),
+          this.$store.dispatch('fetchPosData'),
+        ]);
       } catch (err) {
         if (err && err.response && err.response.data && err.response.data.errors) {
           this.errorMessage = Object.values(err.response.data.errors).flat().join(', ');
@@ -897,13 +964,15 @@ export default {
           this.loadProducts(),
           this.$store.dispatch('fetchPosData'),
         ]);
+
         this.dialogAdd = false;
       } catch (err) {
         if (err && err.response && err.response.data && err.response.data.errors) {
-          const errs = err.response.data.errors;
-          this.errorMessage = Object.values(errs).flat().join(', ');
+          this.errorMessage = Object.values(err.response.data.errors).flat().join(', ');
         } else {
-          this.errorMessage = (err && err.response && err.response.data && err.response.data.message) || 'Gagal menyimpan produk.';
+          this.errorMessage =
+            (err && err.response && err.response.data && err.response.data.message) ||
+            'Gagal menyimpan data produk.';
         }
       } finally {
         this.isSaving = false;
@@ -919,38 +988,37 @@ export default {
           this.$store.dispatch('fetchPosData'),
         ]);
       } catch (err) {
-        this.errorMessage = 'Gagal menghapus produk dari database.';
+        this.errorMessage =
+          (err && err.response && err.response.data && err.response.data.message) ||
+          'Gagal menghapus produk.';
       } finally {
         this.deletingId = null;
       }
     },
-    openOpname(p) {
-      this.opnameTarget = p;
-      this.actualStock = Number(p.stock || 0);
+    openOpname(product) {
+      this.opnameTarget = product;
+      this.actualStock = Number(product.stock || 0);
       this.errorMessage = '';
       this.dialogOpname = true;
     },
     async saveOpname() {
+      if (!this.opnameTarget) return;
       this.isSavingOpname = true;
       this.errorMessage = '';
       try {
-        if (this.opnameTarget && this.opnameTarget.source_type === 'raw_material') {
-          const rmId = this.opnameTarget.raw_material_id || String(this.opnameTarget.id).replace(/^rm_/, '');
-          await apiClient.post(`/raw-materials/${rmId}/opname`, {
-            actual_stock: Number(this.actualStock),
-          });
-        } else {
-          await apiClient.post(`/products/${this.opnameTarget.id}/opname`, {
-            actual_stock: Number(this.actualStock),
-          });
-        }
+        await apiClient.post('/opname', {
+          product_id: this.opnameTarget.id,
+          actual_stock: Number(this.actualStock || 0),
+        });
+        this.dialogOpname = false;
         await Promise.all([
           this.loadProducts(),
           this.$store.dispatch('fetchPosData'),
         ]);
-        this.dialogOpname = false;
       } catch (err) {
-        this.errorMessage = 'Gagal memperbarui stok opname ke database.';
+        this.errorMessage =
+          (err && err.response && err.response.data && err.response.data.message) ||
+          'Gagal memperbarui stok opname.';
       } finally {
         this.isSavingOpname = false;
       }
