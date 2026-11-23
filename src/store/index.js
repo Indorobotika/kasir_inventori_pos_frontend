@@ -362,7 +362,7 @@ export default new Vuex.Store({
         apiClient.get('/categories', { params: { _t: ts } }).catch(() => ({ data: [] })),
         apiClient.get('/settings', { params: { _t: ts } }).catch(() => ({ data: { data: { store_name: 'Toko Kasir', tax: 11 } } })),
         apiClient.get('/promotions', { params: { _t: ts } }).catch(() => ({ data: [] })),
-        apiClient.get('/raw-materials', { params: { _t: ts } }).catch(() => ({ data: [] })),
+        apiClient.get('/raw-materials', { params: { all: 1, is_sellable: 1, _t: ts } }).catch(() => ({ data: [] })),
       ]);
 
       commit('SET_POS_DATA', {
