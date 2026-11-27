@@ -344,21 +344,41 @@
         <!-- Komponen Resep Bahan Baku + Estimasi HPP -->
         <div v-if="form.product_type === 'resep'" class="mb-4 pa-3 rounded-xl" :style="{ backgroundColor: $vuetify.theme.dark ? '#2d2d2d' : '#f5f5f5' }">
           <div class="d-flex justify-space-between align-center mb-2">
-            <span class="subtitle-2 font-weight-bold">Komponen Bahan Baku Resep</span>
+            <div>
+              <div class="subtitle-2 font-weight-bold">Komponen Bahan Baku Resep</div>
+              <div class="caption grey--text">Diurutkan terbaru di atas (descending pendaftaran)</div>
+            </div>
             <v-btn x-small color="#0f4c3a" dark depressed @click="addRecipeRow">
               <v-icon left x-small>mdi-plus</v-icon> Tambah Bahan
             </v-btn>
           </div>
 
+          <v-alert
+            v-if="hasDuplicateRecipeMaterial"
+            type="error"
+            dense
+            outlined
+            class="rounded-lg mb-2 py-1"
+          >
+            Bahan baku sudah didaftarkan pada resep ini: <strong>{{ duplicateRecipeNames.join(', ') }}</strong>. Setiap bahan baku hanya boleh didaftarkan satu kali.
+          </v-alert>
+
           <div v-if="form.recipes.length === 0" class="caption grey--text text-center py-2">
             Belum ada bahan baku ditambahkan. Klik tombol di atas.
           </div>
 
-          <div v-for="(recipe, index) in form.recipes" :key="index" class="mb-2">
+          <div
+            v-for="(recipe, index) in sortedRecipeRows"
+            :key="recipe._key || index"
+            class="mb-2 pa-2 rounded-lg"
+            :style="{
+              border: isRecipeRowDuplicate(recipe) ? '1px solid #e53935' : '1px solid transparent'
+            }"
+          >
             <div class="d-flex align-center">
               <v-select
                 v-model="recipe.raw_material_id"
-                :items="rawMaterialsList"
+                :items="getSelectableRawMaterials(recipe)"
                 item-text="name"
                 item-value="id"
                 label="Pilih Bahan Baku"
@@ -366,6 +386,7 @@
                 dense
                 hide-details
                 class="rounded-lg mr-2"
+                @change="(val) => onRecipeMaterialChange(recipe, val)"
               ></v-select>
 
               <v-text-field
@@ -381,7 +402,7 @@
                 style="max-width: 110px;"
               ></v-text-field>
 
-              <v-btn icon x-small color="red" @click="removeRecipeRow(index)">
+              <v-btn icon x-small color="red" @click="removeRecipeRow(recipe)">
                 <v-icon small>mdi-delete-outline</v-icon>
               </v-btn>
             </div>
@@ -390,6 +411,9 @@
               <span class="font-weight-medium">
                 Subtotal: Rp {{ formatRupiah(getRecipeLineCost(recipe)) }}
               </span>
+            </div>
+            <div v-if="isRecipeRowDuplicate(recipe)" class="caption red--text font-weight-medium mt-1">
+              Bahan baku ini sudah terdaftar di baris lain.
             </div>
           </div>
 
@@ -505,6 +529,7 @@ export default {
     ],
     isEditMode: false,
     editProductId: null,
+    recipeSeq: 1,
     form: {
       sku: '',
       title: '',
@@ -561,6 +586,39 @@ export default {
       const end = Math.min(this.effectiveTotal, start + this.displayedProducts.length - 1);
       return `${start}–${end}`;
     },
+    sortedRecipeRows() {
+      if (!Array.isArray(this.form.recipes)) return [];
+      return [...this.form.recipes].sort((a, b) => {
+        const orderA = Number(a && a._order !== undefined ? a._order : 0);
+        const orderB = Number(b && b._order !== undefined ? b._order : 0);
+        return orderB - orderA;
+      });
+    },
+    duplicateRecipeMaterialIds() {
+      const counts = new Map();
+      (this.form.recipes || []).forEach((r) => {
+        const normId = this.normalizeId(r && r.raw_material_id);
+        if (normId !== null) {
+          counts.set(normId, (counts.get(normId) || 0) + 1);
+        }
+      });
+      const dupIds = new Set();
+      counts.forEach((cnt, id) => {
+        if (cnt > 1) dupIds.add(id);
+      });
+      return dupIds;
+    },
+    hasDuplicateRecipeMaterial() {
+      return this.duplicateRecipeMaterialIds.size > 0;
+    },
+    duplicateRecipeNames() {
+      const names = [];
+      this.duplicateRecipeMaterialIds.forEach((id) => {
+        const rm = this.findRawMaterial(id);
+        names.push(rm && rm.name ? rm.name : `ID #${id}`);
+      });
+      return names;
+    },
     estimatedRecipeHpp() {
       if (this.form.product_type !== 'resep' || !Array.isArray(this.form.recipes)) {
         return 0;
@@ -593,10 +651,13 @@ export default {
       const priceOk = !Number.isNaN(Number(this.form.price)) && Number(this.form.price) > 0;
       if (!titleOk || !catOk || !priceOk) return false;
 
-      if (this.form.product_type === 'resep' && this.form.recipes.length > 0) {
-        return this.form.recipes.every(
-          (r) => Boolean(r.raw_material_id) && !Number.isNaN(Number(r.qty_needed)) && Number(r.qty_needed) > 0
-        );
+      if (this.form.product_type === 'resep') {
+        if (this.hasDuplicateRecipeMaterial) return false;
+        if (this.form.recipes.length > 0) {
+          return this.form.recipes.every(
+            (r) => Boolean(r.raw_material_id) && !Number.isNaN(Number(r.qty_needed)) && Number(r.qty_needed) > 0
+          );
+        }
       }
       return true;
     },
@@ -632,6 +693,48 @@ export default {
       const targetId = this.normalizeId(rawMaterialId);
       if (targetId === null) return null;
       return this.rawMaterialsList.find((rm) => this.normalizeId(rm.id) === targetId) || null;
+    },
+    isRecipeRowDuplicate(recipe) {
+      const normId = this.normalizeId(recipe && recipe.raw_material_id);
+      if (normId === null) return false;
+      return this.duplicateRecipeMaterialIds.has(normId);
+    },
+    getSelectableRawMaterials(currentRecipe) {
+      const currentId = this.normalizeId(currentRecipe && currentRecipe.raw_material_id);
+      const usedIds = new Set(
+        (this.form.recipes || [])
+          .filter((r) => r !== currentRecipe)
+          .map((r) => this.normalizeId(r && r.raw_material_id))
+          .filter((id) => id !== null)
+      );
+
+      return this.rawMaterialsList.map((rm) => {
+        const rmId = this.normalizeId(rm.id);
+        const alreadyRegistered = rmId !== null && rmId !== currentId && usedIds.has(rmId);
+        return Object.assign({}, rm, {
+          disabled: alreadyRegistered,
+          name: alreadyRegistered ? `${rm.name} (Sudah terdaftar)` : rm.name,
+        });
+      });
+    },
+    onRecipeMaterialChange(recipe, selectedId) {
+      const normSelected = this.normalizeId(selectedId);
+      if (normSelected === null) return;
+
+      const existsInOtherRow = (this.form.recipes || []).some(
+        (r) => r !== recipe && this.normalizeId(r && r.raw_material_id) === normSelected
+      );
+
+      if (existsInOtherRow) {
+        const rm = this.findRawMaterial(normSelected);
+        const rmName = rm && rm.name ? rm.name : 'Bahan baku ini';
+        this.errorMessage = `Validasi gagal: "${rmName}" sudah didaftarkan pada komponen resep.`;
+        this.$nextTick(() => {
+          recipe.raw_material_id = null;
+        });
+      } else if (this.errorMessage.includes('sudah didaftarkan pada komponen resep')) {
+        this.errorMessage = '';
+      }
     },
     getRecipeLineCost(recipe) {
       if (!recipe || !recipe.raw_material_id) return 0;
@@ -777,6 +880,27 @@ export default {
       this.newCategoryName = '';
       this.dialogCat = true;
     },
+    async saveCategory() {
+      const name = (this.newCategoryName || '').trim();
+      if (!name) return;
+      this.isSavingCat = true;
+      this.errorMessage = '';
+      this.warningMessage = '';
+      try {
+        await apiClient.post('/categories', { name });
+        this.newCategoryName = '';
+        await Promise.all([
+          this.loadCategories(),
+          this.$store.dispatch('fetchPosData'),
+        ]);
+      } catch (err) {
+        this.errorMessage =
+          (err && err.response && err.response.data && err.response.data.message) ||
+          'Gagal menambah kategori.';
+      } finally {
+        this.isSavingCat = false;
+      }
+    },
     async deleteCategory(cat) {
       if (!cat || cat.id === null || cat.id === undefined) return;
       this.errorMessage = '';
@@ -816,6 +940,7 @@ export default {
       this.previewCoverUrl = '';
       this.removeCover = false;
       this.errorMessage = '';
+      this.recipeSeq = 1;
       const defaultCategoryId = this.categoriesList.length > 0
         ? this.normalizeId(this.categoriesList[0].id)
         : null;
@@ -853,14 +978,22 @@ export default {
             ? this.normalizeId(p.category.id)
             : null);
 
-      const mappedRecipes = Array.isArray(p.recipes)
-        ? p.recipes.map((r) => ({
+      const rawRecipes = Array.isArray(p.recipes) ? p.recipes : [];
+      this.recipeSeq = 1;
+
+      const mappedRecipes = rawRecipes
+        .map((r, idx) => {
+          const orderVal = this.recipeSeq++;
+          return {
+            _key: `edit-${r.id || idx}-${orderVal}`,
+            _order: orderVal,
             raw_material_id: r.raw_material_id !== null && r.raw_material_id !== undefined
               ? this.normalizeId(r.raw_material_id)
               : (r.raw_material && r.raw_material.id !== undefined ? this.normalizeId(r.raw_material.id) : null),
             qty_needed: Number(r.qty_needed || 0)
-          }))
-        : [];
+          };
+        })
+        .sort((a, b) => Number(b._order || 0) - Number(a._order || 0));
 
       this.form = {
         sku: p.sku || '',
@@ -891,96 +1024,126 @@ export default {
       this.removeCover = true;
     },
     addRecipeRow() {
-      this.form.recipes.push({ raw_material_id: null, qty_needed: 1 });
+      const nextOrder = this.recipeSeq++;
+      this.form.recipes.unshift({
+        _key: `new-${nextOrder}-${Date.now()}`,
+        _order: nextOrder,
+        raw_material_id: null,
+        qty_needed: 1,
+      });
     },
-    removeRecipeRow(index) {
-      this.form.recipes.splice(index, 1);
-    },
-    async saveCategory() {
-      this.isSavingCat = true;
-      this.errorMessage = '';
-      this.warningMessage = '';
-      try {
-        await apiClient.post('/categories', { name: this.newCategoryName.trim() });
-        this.newCategoryName = '';
-        await Promise.all([
-          this.loadCategories(),
-          this.$store.dispatch('fetchPosData'),
-        ]);
-      } catch (err) {
-        if (err && err.response && err.response.data && err.response.data.errors) {
-          this.errorMessage = Object.values(err.response.data.errors).flat().join(', ');
-        } else {
-          this.errorMessage =
-            (err && err.response && err.response.data && err.response.data.message) ||
-            'Gagal menambahkan kategori baru.';
-        }
-      } finally {
-        this.isSavingCat = false;
+    removeRecipeRow(targetRecipe) {
+      const idx = this.form.recipes.indexOf(targetRecipe);
+      if (idx !== -1) {
+        this.form.recipes.splice(idx, 1);
+      }
+      if (!this.hasDuplicateRecipeMaterial && this.errorMessage.includes('sudah didaftarkan pada komponen resep')) {
+        this.errorMessage = '';
       }
     },
-    async submitProductForm() {
-      this.isSaving = true;
-      this.errorMessage = '';
-      try {
-        const finalCostPrice = (this.form.product_type === 'resep' && Number(this.form.cost_price || 0) <= 0 && this.estimatedRecipeHpp > 0)
-          ? this.estimatedRecipeHpp
-          : Number(this.form.cost_price || 0);
+    buildProductPayload() {
+      const cleanRecipes = (this.form.recipes || []).map((r) => ({
+        raw_material_id: r.raw_material_id,
+        qty_needed: Number(r.qty_needed || 0),
+      }));
 
-        const formData = new FormData();
-        formData.append('sku', this.form.sku ? this.form.sku.trim() : '');
-        formData.append('title', this.form.title.trim());
-        formData.append('category_id', String(this.form.category_id));
-        formData.append('unit', this.form.unit);
-        formData.append('product_type', this.form.product_type);
-        formData.append('cost_price', String(finalCostPrice));
-        formData.append('price', String(Number(this.form.price)));
-        formData.append('stock', this.form.product_type === 'resep' ? '0' : String(Number(this.form.stock || 0)));
-
-        if (this.coverFile) {
-          formData.append('cover', this.coverFile);
-        } else if (this.isEditMode && this.removeCover) {
-          formData.append('remove_cover', '1');
-        }
-
+      if (this.coverFile || this.removeCover) {
+        const fd = new FormData();
+        fd.append('sku', (this.form.sku || '').trim());
+        fd.append('title', (this.form.title || '').trim());
+        fd.append('category_id', this.form.category_id);
+        fd.append('unit', this.form.unit || 'pcs');
+        fd.append('product_type', this.form.product_type || 'retail');
+        fd.append('cost_price', Number(this.form.cost_price || 0));
+        fd.append('price', Number(this.form.price || 0));
+        fd.append('stock', this.form.product_type === 'retail' ? Number(this.form.stock || 0) : 0);
         if (this.form.product_type === 'resep') {
-          const validRecipes = this.form.recipes
-            .filter((r) => r.raw_material_id && Number(r.qty_needed) > 0)
-            .map((r) => ({
-              raw_material_id: this.normalizeId(r.raw_material_id),
-              qty_needed: Number(r.qty_needed),
-            }));
-          formData.append('recipes', JSON.stringify(validRecipes));
+          fd.append('recipes', JSON.stringify(cleanRecipes));
         }
-
+        if (this.coverFile) {
+          fd.append('cover', this.coverFile);
+        } else if (this.removeCover) {
+          fd.append('remove_cover', 1);
+        }
         if (this.isEditMode) {
-          await apiClient.post(`/products/${this.editProductId}?_method=PUT`, formData);
+          fd.append('_method', 'PUT');
+        }
+        return { payload: fd, isMultipart: true };
+      }
+
+      const jsonPayload = {
+        sku: (this.form.sku || '').trim() || null,
+        title: (this.form.title || '').trim(),
+        category_id: this.form.category_id,
+        unit: this.form.unit || 'pcs',
+        product_type: this.form.product_type || 'retail',
+        cost_price: Number(this.form.cost_price || 0),
+        price: Number(this.form.price || 0),
+        stock: this.form.product_type === 'retail' ? Number(this.form.stock || 0) : 0,
+        recipes: this.form.product_type === 'resep' ? cleanRecipes : [],
+      };
+
+      if (this.isEditMode) {
+        jsonPayload._method = 'PUT';
+      }
+
+      return {
+        payload: jsonPayload,
+        isMultipart: false,
+      };
+    },
+    async submitProductForm() {
+      this.errorMessage = '';
+
+      if (this.form.product_type === 'resep' && this.hasDuplicateRecipeMaterial) {
+        this.errorMessage = `Validasi gagal: bahan baku "${this.duplicateRecipeNames.join(', ')}" sudah didaftarkan lebih dari sekali.`;
+        return;
+      }
+
+      if (!this.isProductFormValid) {
+        this.errorMessage = 'Lengkapi data produk dan takaran bahan baku resep terlebih dahulu.';
+        return;
+      }
+
+      this.isSaving = true;
+      try {
+        const { payload, isMultipart } = this.buildProductPayload();
+        const config = isMultipart
+          ? { headers: { 'Content-Type': 'multipart/form-data' } }
+          : undefined;
+
+        if (this.isEditMode && this.editProductId) {
+          try {
+            await apiClient.post(`/products/${this.editProductId}`, payload, config);
+          } catch (postErr) {
+            const status = postErr && postErr.response ? postErr.response.status : null;
+            if (status === 405 && !isMultipart) {
+              await apiClient.put(`/products/${this.editProductId}`, payload, config);
+            } else {
+              throw postErr;
+            }
+          }
         } else {
-          await apiClient.post('/products', formData);
+          await apiClient.post('/products', payload, config);
         }
 
-        this.page = 1;
+        this.dialogAdd = false;
         await Promise.all([
           this.loadProducts(),
           this.$store.dispatch('fetchPosData'),
         ]);
-
-        this.dialogAdd = false;
       } catch (err) {
-        if (err && err.response && err.response.data && err.response.data.errors) {
-          this.errorMessage = Object.values(err.response.data.errors).flat().join(', ');
-        } else {
-          this.errorMessage =
-            (err && err.response && err.response.data && err.response.data.message) ||
-            'Gagal menyimpan data produk.';
-        }
+        this.errorMessage =
+          (err && err.response && err.response.data && err.response.data.message) ||
+          'Gagal menyimpan produk.';
       } finally {
         this.isSaving = false;
       }
     },
     async deleteProduct(id) {
-      this.deletingId = id;
+      if (!id) return;
       this.errorMessage = '';
+      this.deletingId = id;
       try {
         await apiClient.delete(`/products/${id}`);
         await Promise.all([
@@ -995,10 +1158,10 @@ export default {
         this.deletingId = null;
       }
     },
-    openOpname(product) {
-      this.opnameTarget = product;
-      this.actualStock = Number(product.stock || 0);
+    openOpname(p) {
       this.errorMessage = '';
+      this.opnameTarget = p;
+      this.actualStock = Number(p.stock || 0);
       this.dialogOpname = true;
     },
     async saveOpname() {
@@ -1006,10 +1169,21 @@ export default {
       this.isSavingOpname = true;
       this.errorMessage = '';
       try {
-        await apiClient.post('/opname', {
-          product_id: this.opnameTarget.id,
-          actual_stock: Number(this.actualStock || 0),
-        });
+        const isRm = this.opnameTarget.source_type === 'raw_material';
+        const targetId = isRm
+          ? (this.opnameTarget.raw_material_id || this.opnameTarget.id)
+          : this.opnameTarget.id;
+
+        if (isRm) {
+          await apiClient.post(`/raw-materials/${targetId}/opname`, {
+            actual_stock: Number(this.actualStock || 0),
+          });
+        } else {
+          await apiClient.post(`/products/${targetId}/opname`, {
+            actual_stock: Number(this.actualStock || 0),
+          });
+        }
+
         this.dialogOpname = false;
         await Promise.all([
           this.loadProducts(),
@@ -1018,7 +1192,7 @@ export default {
       } catch (err) {
         this.errorMessage =
           (err && err.response && err.response.data && err.response.data.message) ||
-          'Gagal memperbarui stok opname.';
+          'Gagal melakukan stok opname.';
       } finally {
         this.isSavingOpname = false;
       }
@@ -1030,5 +1204,8 @@ export default {
 <style scoped>
 .tabular-num {
   font-variant-numeric: tabular-nums;
+}
+.border-top {
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
 }
 </style>
