@@ -248,6 +248,163 @@
       </v-sheet>
     </v-card>
 
+        <!-- ANALISIS AI GRATIS BERBASIS DATA -->
+    <v-card flat outlined class="pa-4 pa-md-5 rounded-xl mb-4 kpi-card anim-fade-up" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
+      <div class="d-flex flex-wrap justify-space-between align-center mb-3">
+        <div class="mb-2 mb-md-0">
+          <div class="d-flex flex-wrap align-center">
+            <v-icon small color="#0f4c3a" class="mr-2">mdi-robot-outline</v-icon>
+            <span class="subtitle-1 font-weight-bold">Analisis AI Gratis Berbasis Data</span>
+            <v-chip
+              v-if="aiAnalysis"
+              x-small
+              class="ml-2 font-weight-bold"
+              :color="aiHealthChipColor"
+              :class="aiHealthChipText"
+            >
+              {{ aiAnalysis.tingkat_kesehatan }} · Skor {{ aiAnalysis.skor_pertumbuhan }}/100
+            </v-chip>
+          </div>
+          <div class="caption grey--text mt-1">
+            Mengevaluasi KPI, tren kuartalan, HPP, stok, dan jam sibuk ({{ period }}, tahun {{ selectedYear }})
+          </div>
+        </div>
+
+        <div class="d-flex align-center">
+          <v-btn
+            small
+            depressed
+            color="#0f4c3a"
+            dark
+            class="rounded-lg font-weight-bold mr-2"
+            :loading="isAiLoading"
+            @click="runAiAnalysis(false)"
+          >
+            <v-icon left small>mdi-auto-fix</v-icon>
+            {{ aiAnalysis ? 'Analisis Ulang' : 'Jalankan Analisis AI' }}
+          </v-btn>
+          <v-btn
+            v-if="aiAnalysis"
+            icon
+            small
+            outlined
+            class="rounded-lg"
+            :loading="isAiLoading"
+            title="Paksa perbarui hasil dari AI"
+            @click="runAiAnalysis(true)"
+          >
+            <v-icon small>mdi-cached</v-icon>
+          </v-btn>
+        </div>
+      </div>
+
+      <transition name="slide-fade">
+        <v-alert v-if="aiAnalysis && aiAnalysis.notice" type="info" dense outlined class="rounded-lg mb-3">
+          {{ aiAnalysis.notice }}
+        </v-alert>
+      </transition>
+
+      <transition name="slide-fade">
+        <v-alert v-if="aiError" type="error" dense outlined class="rounded-lg mb-3">
+          {{ aiError }}
+        </v-alert>
+      </transition>
+
+      <div
+        v-if="!aiAnalysis && !isAiLoading"
+        class="pa-4 rounded-xl text-center"
+        :style="{ backgroundColor: $vuetify.theme.dark ? '#282828' : '#f7faf8' }"
+      >
+        <div class="body-2 font-weight-medium mb-1">
+          Analisis penajaman usaha siap dijalankan
+        </div>
+        <div class="caption grey--text">
+          Klik <strong>Jalankan Analisis AI</strong> untuk mendapatkan diagnosis kekuatan, potensi kebocoran margin/stok, dan rekomendasi prioritas.
+        </div>
+      </div>
+
+      <div v-else-if="aiAnalysis">
+        <v-sheet :color="$vuetify.theme.dark ? '#242927' : '#f1f7f4'" class="pa-3 pa-md-4 rounded-xl mb-4">
+          <div class="caption font-weight-bold grey--text mb-1">RINGKASAN EKSEKUTIF</div>
+          <div class="body-2 mb-2">{{ aiAnalysis.ringkasan_eksekutif }}</div>
+          <div class="caption teal--text text--lighten-2 font-weight-bold">
+            Fokus Bulan Depan: {{ aiAnalysis.fokus_bulan_depan }}
+          </div>
+        </v-sheet>
+
+        <v-row class="mb-3">
+          <v-col cols="12" md="6" class="py-1">
+            <v-sheet :color="$vuetify.theme.dark ? '#282828' : '#fafafa'" class="pa-3 rounded-xl h-100">
+              <div class="caption font-weight-bold teal--text text--lighten-2 mb-2">KEKUATAN TERBUKTI DI DATA</div>
+              <div
+                v-for="(str, i) in aiAnalysis.kekuatan_utama"
+                :key="'str-' + i"
+                class="body-2 mb-1"
+              >
+                &bull; {{ str }}
+              </div>
+            </v-sheet>
+          </v-col>
+          <v-col cols="12" md="6" class="py-1">
+            <v-sheet :color="$vuetify.theme.dark ? '#282828' : '#fafafa'" class="pa-3 rounded-xl h-100">
+              <div class="caption font-weight-bold orange--text text--darken-2 mb-2">RISIKO &amp; POTENSI KEBOCORAN</div>
+              <div
+                v-for="(rsk, i) in aiAnalysis.risiko_kebocoran"
+                :key="'rsk-' + i"
+                class="body-2 mb-1"
+              >
+                &bull; {{ rsk }}
+              </div>
+            </v-sheet>
+          </v-col>
+        </v-row>
+
+        <div class="caption font-weight-bold grey--text mb-2">REKOMENDASI TERBAIK BERDASARKAN DATA</div>
+        <v-row>
+          <v-col
+            v-for="(rec, idx) in aiAnalysis.rekomendasi_utama"
+            :key="'rec-' + idx"
+            cols="12"
+            md="6"
+            class="mb-2"
+          >
+            <v-sheet :color="$vuetify.theme.dark ? '#282828' : '#f7faf8'" class="pa-3 pa-md-4 rounded-xl h-100 stat-tile-light">
+              <div class="d-flex justify-space-between align-start mb-2">
+                <div class="subtitle-2 font-weight-bold pr-2">
+                  {{ idx + 1 }}. {{ rec.judul }}
+                </div>
+                <v-chip
+                  x-small
+                  class="font-weight-bold"
+                  :color="rec.prioritas === 'Tinggi' ? 'red lighten-5' : 'amber lighten-5'"
+                  :class="rec.prioritas === 'Tinggi' ? 'red--text' : 'orange--text text--darken-4'"
+                >
+                  {{ rec.fokus_area }} · {{ rec.prioritas }}
+                </v-chip>
+              </div>
+              <div class="caption grey--text mb-1">
+                <strong>Bukti Data:</strong> {{ rec.bukti_data }}
+              </div>
+              <div class="body-2 mb-2">
+                <strong>Aksi:</strong> {{ rec.langkah_aksi }}
+              </div>
+              <div class="caption teal--text text--lighten-2 font-weight-medium">
+                Target Dampak: {{ rec.target_dampak }}
+              </div>
+            </v-sheet>
+          </v-col>
+        </v-row>
+
+        <div class="caption grey--text mt-2 d-flex flex-wrap justify-space-between">
+          <span>
+            {{ aiAnalysis.mode_label }} · {{ aiAnalysis.model }} {{ aiAnalysis.from_cache ? '(Cache)' : '' }}
+          </span>
+          <span v-if="aiAnalysis.generated_at">{{ aiAnalysis.generated_at }}</span>
+        </div>
+      </div>
+    </v-card>
+
+
     <!-- GRAFIK TREN BULANAN 12 BULAN DALAM 1 TAHUN -->
     <v-card flat outlined class="pa-4 pa-md-5 rounded-xl mb-4 kpi-card anim-fade-up" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
       <div class="d-flex flex-wrap justify-space-between align-center mb-3">
@@ -1020,6 +1177,9 @@ export default {
     isLoading: false,
     errorMessage: '',
     analyticsData: null,
+    isAiLoading: false,
+    aiError: '',
+    aiAnalysis: null,
     barsAnimated: false,
     chartNonce: 0,
     animatedTodayRevenue: 0,
@@ -1567,11 +1727,31 @@ export default {
         ? this.analyticsData.low_retail_products
         : [];
     },
+    aiHealthChipColor() {
+      const st = this.aiAnalysis && this.aiAnalysis.tingkat_kesehatan;
+      if (st === 'Sangat Sehat') return this.$vuetify.theme.dark ? 'green darken-4' : 'green lighten-5';
+      if (st === 'Kritis') return this.$vuetify.theme.dark ? 'red darken-4' : 'red lighten-5';
+      return this.$vuetify.theme.dark ? 'amber darken-4' : 'orange lighten-5';
+    },
+    aiHealthChipText() {
+      const st = this.aiAnalysis && this.aiAnalysis.tingkat_kesehatan;
+      if (st === 'Sangat Sehat') return this.$vuetify.theme.dark ? 'green--text text--lighten-3' : 'green--text';
+      if (st === 'Kritis') return this.$vuetify.theme.dark ? 'red--text text--lighten-3' : 'red--text';
+      return this.$vuetify.theme.dark ? 'amber--text text--lighten-3' : 'orange--text text--darken-4';
+    },
   },
   watch: {
     chartMetric() {
       this.hoveredDayIndex = null;
       this.chartNonce += 1;
+    },
+    period() {
+      this.aiAnalysis = null;
+      this.aiError = '';
+    },
+    selectedYear() {
+      this.aiAnalysis = null;
+      this.aiError = '';
     },
   },
   async created() {
@@ -1703,9 +1883,35 @@ export default {
         }
       }
     },
+    async runAiAnalysis(forceRefresh = false) {
+      this.isAiLoading = true;
+      this.aiError = '';
+      try {
+        const res = await apiClient.post('/analytics/ai-analysis', {
+          days: this.periodDays,
+          year: this.selectedYear,
+          refresh: forceRefresh,
+        });
+        const data = res && res.data && res.data.data ? res.data.data : null;
+        if (!data) {
+          throw new Error('Hasil analisis tidak diterima.');
+        }
+        this.aiAnalysis = data;
+      } catch (err) {
+        if (err && err.response && err.response.status === 401) {
+          this.$store.commit('SET_AUTH', { token: null, user: null });
+        } else {
+          const msg = err && err.response && err.response.data && err.response.data.message;
+          this.aiError = msg || (err && err.message) || 'Gagal menjalankan analisis AI.';
+        }
+      } finally {
+        this.isAiLoading = false;
+      }
+    },
   },
 };
 </script>
+
 
 <style scoped>
 .analytics-page {
