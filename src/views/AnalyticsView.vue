@@ -5,7 +5,7 @@
       <div class="mb-2 mb-md-0">
         <h1 class="headline font-weight-bold">Analitik &amp; Performa Bisnis</h1>
         <div class="caption grey--text text--darken-1">
-          Evaluasi tren penjualan bersih, net profit (setelah tax &amp; HPP), jam sibuk, valuasi stok, dan peringatan stok.
+          Evaluasi tren penjualan bersih, net profit (setelah tax &amp; HPP), pertumbuhan usaha, jam sibuk, valuasi stok, dan peringatan stok.
         </div>
       </div>
       <div class="d-flex flex-wrap align-center">
@@ -91,7 +91,7 @@
     </v-card>
 
     <!-- 4 KPI Cards dengan Indikator Pertumbuhan -->
-    <v-row class="mb-2">
+    <v-row class="mb-3">
       <v-col cols="12" sm="6" md="3" class="mb-3 mb-md-0 anim-stagger" style="--stagger: 1;">
         <v-card flat outlined class="pa-4 rounded-xl h-100 kpi-card" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
           <div class="d-flex justify-space-between align-center">
@@ -157,6 +157,96 @@
         </v-card>
       </v-col>
     </v-row>
+
+    <!-- PERTUMBUHAN & PENAJAMAN USAHA -->
+    <v-card flat outlined class="pa-4 pa-md-5 rounded-xl mb-4 kpi-card anim-fade-up" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
+      <div class="d-flex flex-wrap justify-space-between align-center mb-3">
+        <div class="mb-2 mb-md-0">
+          <div class="subtitle-1 font-weight-bold">Pertumbuhan &amp; Penajaman Usaha</div>
+          <div class="caption grey--text">
+            Evaluasi kualitas ekspansi, efisiensi HPP, perputaran modal stok, dan fokus strategi untuk memperbesar skala bisnis ({{ period }})
+          </div>
+        </div>
+        <v-chip
+          small
+          :color="businessGrowthInsight.chipColor"
+          :class="businessGrowthInsight.chipText"
+          class="font-weight-bold"
+        >
+          {{ businessGrowthInsight.statusLabel }}
+        </v-chip>
+      </div>
+
+      <v-row class="mb-3">
+        <v-col cols="12" sm="6" md="3" class="mb-2 mb-md-0">
+          <v-sheet :color="$vuetify.theme.dark ? '#282828' : '#f7faf8'" class="pa-3 rounded-xl h-100 stat-tile-light">
+            <div class="caption grey--text font-weight-bold">EFISIENSI HPP / OMZET</div>
+            <div class="subtitle-1 font-weight-bold mt-1 tabular-num">
+              {{ hppRatioPercent }}%
+            </div>
+            <div class="caption grey--text mt-1">
+              {{ hppRatioPercent <= 65 ? 'Beban pokok terkendali (≤ 65%)' : 'HPP tinggi, evaluasi harga/bahan' }}
+            </div>
+          </v-sheet>
+        </v-col>
+
+        <v-col cols="12" sm="6" md="3" class="mb-2 mb-md-0">
+          <v-sheet :color="$vuetify.theme.dark ? '#282828' : '#f7faf8'" class="pa-3 rounded-xl h-100 stat-tile-light">
+            <div class="caption grey--text font-weight-bold">PERBANDINGAN AOV HARI INI</div>
+            <div
+              class="subtitle-1 font-weight-bold mt-1 tabular-num"
+              :class="aovDiffPercent >= 0 ? 'teal--text text--lighten-2' : 'orange--text text--lighten-2'"
+            >
+              {{ aovDiffPercent >= 0 ? '+' : '' }}{{ aovDiffPercent }}%
+            </div>
+            <div class="caption grey--text mt-1">
+              Hari ini Rp {{ todayData.avg_basket.toLocaleString('id-ID') }} vs rata-rata
+            </div>
+          </v-sheet>
+        </v-col>
+
+        <v-col cols="12" sm="6" md="3" class="mb-2 mb-md-0">
+          <v-sheet :color="$vuetify.theme.dark ? '#282828' : '#f7faf8'" class="pa-3 rounded-xl h-100 stat-tile-light">
+            <div class="caption grey--text font-weight-bold">RASIO STOK VS PENJUALAN</div>
+            <div class="subtitle-1 font-weight-bold mt-1 tabular-num">
+              {{ stockToSalesRatio }}x
+            </div>
+            <div class="caption grey--text mt-1">
+              {{ stockToSalesRatio <= 1.2 ? 'Modal stok berputar gesit' : 'Modal tertahan cukup besar di stok' }}
+            </div>
+          </v-sheet>
+        </v-col>
+
+        <v-col cols="12" sm="6" md="3">
+          <v-sheet :color="$vuetify.theme.dark ? '#282828' : '#f7faf8'" class="pa-3 rounded-xl h-100 stat-tile-light">
+            <div class="caption grey--text font-weight-bold">KESIAPAN OPERASIONAL</div>
+            <div class="subtitle-1 font-weight-bold mt-1 tabular-num">
+              {{ totalLowStockCount }} stok kritis
+            </div>
+            <div class="caption grey--text mt-1">
+              Jam puncak: {{ peakHourLabel }}
+            </div>
+          </v-sheet>
+        </v-col>
+      </v-row>
+
+      <v-sheet :color="$vuetify.theme.dark ? '#242927' : '#f1f7f4'" class="pa-3 pa-md-4 rounded-xl">
+        <v-row>
+          <v-col cols="12" md="7" class="py-1">
+            <div class="body-2 font-weight-bold mb-1">Diagnosis Pertumbuhan Saat Ini</div>
+            <div class="body-2 grey--text text--darken-2">
+              {{ businessGrowthInsight.diagnosisText }}
+            </div>
+          </v-col>
+          <v-col cols="12" md="5" class="py-1">
+            <div class="body-2 font-weight-bold mb-1">Langkah Penajaman Usaha</div>
+            <div class="body-2 grey--text text--darken-2">
+              {{ businessGrowthInsight.sharpeningAction }}
+            </div>
+          </v-col>
+        </v-row>
+      </v-sheet>
+    </v-card>
 
     <!-- GRAFIK TREN BULANAN 12 BULAN DALAM 1 TAHUN -->
     <v-card flat outlined class="pa-4 pa-md-5 rounded-xl mb-4 kpi-card anim-fade-up" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
@@ -983,6 +1073,95 @@ export default {
         total_bill: Number(kpi.total_bill || 0),
       };
     },
+    apiGrowthMetrics() {
+      return this.analyticsData && this.analyticsData.growth_metrics
+        ? this.analyticsData.growth_metrics
+        : null;
+    },
+    hppRatioPercent() {
+      if (this.apiGrowthMetrics && this.apiGrowthMetrics.ratios) {
+        return Number(this.apiGrowthMetrics.ratios.hpp_to_sales_percent || 0);
+      }
+      if (!this.kpiData.net_sales) return 0;
+      return Math.round((this.kpiData.hpp / this.kpiData.net_sales) * 1000) / 10;
+    },
+    aovDiffPercent() {
+      if (this.apiGrowthMetrics && this.apiGrowthMetrics.ratios) {
+        return Number(this.apiGrowthMetrics.ratios.aov_diff_percent || 0);
+      }
+      if (!this.kpiData.avg_transaction) return 0;
+      return Math.round(((this.todayData.avg_basket - this.kpiData.avg_transaction) / this.kpiData.avg_transaction) * 1000) / 10;
+    },
+    stockToSalesRatio() {
+      if (this.apiGrowthMetrics && this.apiGrowthMetrics.ratios) {
+        return Number(this.apiGrowthMetrics.ratios.stock_to_sales_ratio || 0);
+      }
+      if (!this.kpiData.net_sales) return 0;
+      return Math.round((this.inventoryValuation.total_valuation / this.kpiData.net_sales) * 100) / 100;
+    },
+    totalLowStockCount() {
+      return this.lowStocks.length + this.lowRetailProducts.length;
+    },
+    peakHourLabel() {
+      const peak = this.formattedHours.find((h) => h.isPeak);
+      if (!peak) return '-';
+      return `${String(peak.hour).padStart(2, '0')}:00 (${peak.count} trx)`;
+    },
+    businessGrowthInsight() {
+      const salesGrowth = this.kpiData.net_sales_growth;
+      const profitGrowth = this.kpiData.profit_growth;
+      const margin = this.kpiData.margin_percent;
+      const topProduct = this.topProducts[0] || null;
+      const topChannel = this.platformBreakdown[0] || this.paymentBreakdown[0] || null;
+
+      let statusLabel = 'Perkembangan Stabil';
+      let chipColor = this.$vuetify.theme.dark ? 'teal darken-4' : 'teal lighten-5';
+      let chipText = this.$vuetify.theme.dark ? 'teal--text text--lighten-3' : 'teal--text';
+      let diagnosisText = `Penjualan bersih berada di Rp ${this.kpiData.net_sales.toLocaleString('id-ID')} dengan net margin ${margin}% dan rasio HPP ${this.hppRatioPercent}%.`;
+
+      if (salesGrowth > 0 && profitGrowth >= 0 && margin >= 30) {
+        statusLabel = 'Pertumbuhan Sehat & Siap Scale-Up';
+        chipColor = this.$vuetify.theme.dark ? 'green darken-4' : 'green lighten-5';
+        chipText = this.$vuetify.theme.dark ? 'green--text text--lighten-3' : 'green--text';
+        diagnosisText = `Omzet naik ${salesGrowth}% dan net profit tumbuh ${profitGrowth}% dengan margin sehat ${margin}%. Pertumbuhan berjalan berkualitas karena laba bersih ikut naik.`;
+      } else if (salesGrowth > 0 && profitGrowth < 0) {
+        statusLabel = 'Omzet Naik, Margin Tertekan';
+        chipColor = this.$vuetify.theme.dark ? 'amber darken-4' : 'orange lighten-5';
+        chipText = this.$vuetify.theme.dark ? 'amber--text text--lighten-3' : 'orange--text text--darken-4';
+        diagnosisText = `Penjualan bersih tumbuh ${salesGrowth}%, tetapi net profit turun ${Math.abs(profitGrowth)}%. HPP (${this.hppRatioPercent}%), potongan promo, atau biaya channel mulai menggerus laba.`;
+      } else if (salesGrowth < 0 || profitGrowth < 0) {
+        statusLabel = 'Perlu Penajaman & Evaluasi';
+        chipColor = this.$vuetify.theme.dark ? 'red darken-4' : 'red lighten-5';
+        chipText = this.$vuetify.theme.dark ? 'red--text text--lighten-3' : 'red--text';
+        diagnosisText = `Terjadi perlambatan tren (${salesGrowth >= 0 ? '+' : ''}${salesGrowth}% omzet, ${profitGrowth >= 0 ? '+' : ''}${profitGrowth}% profit). Perlu fokus ulang ke produk bermargin tinggi dan efisiensi stok.`;
+      }
+
+      const steps = [];
+      if (topProduct) {
+        steps.push(`pertajam penjualan item unggulan "${topProduct.title}" lewat bundling untuk menaikkan AOV`);
+      } else {
+        steps.push('dorong bundling produk bermargin ≥ 30% untuk menaikkan nilai keranjang (AOV)');
+      }
+
+      if (topChannel) {
+        const chName = topChannel.platform || topChannel.method;
+        steps.push(`optimalkan channel terkuat (${chName})`);
+      }
+
+      if (this.totalLowStockCount > 0) {
+        steps.push(`segera restock ${this.totalLowStockCount} item kritis agar pertumbuhan tidak tertahan stockout`);
+      } else if (this.stockToSalesRatio > 1.2) {
+        steps.push('kurangi stok lambat laku agar modal kas lebih cepat berputar');
+      }
+
+      return {
+        statusLabel,
+        chipColor,
+        chipText,
+        diagnosisText,
+        sharpeningAction: steps.join('; ').replace(/^./, (c) => c.toUpperCase()) + '.',
+      };
+    },
     monthlyTrend() {
       if (this.analyticsData && Array.isArray(this.analyticsData.monthly_trend) && this.analyticsData.monthly_trend.length > 0) {
         return this.analyticsData.monthly_trend.map((m, idx) => ({
@@ -1045,6 +1224,24 @@ export default {
       });
     },
     quarterlySummary() {
+      if (
+        this.apiGrowthMetrics &&
+        Array.isArray(this.apiGrowthMetrics.quarterly_summary) &&
+        this.apiGrowthMetrics.quarterly_summary.length === 4
+      ) {
+        return this.apiGrowthMetrics.quarterly_summary.map((q) => ({
+          quarter: q.quarter,
+          monthsLabel: q.months_label,
+          net_sales: Number(q.net_sales || 0),
+          total_cost: Number(q.total_cost || 0),
+          net_profit: Number(q.net_profit || 0),
+          transactions: Number(q.transactions || 0),
+          marginPercent: Number(q.margin || 0),
+          hasActivity: Boolean(q.has_activity),
+          qoqPercent: q.qoq_percent !== null && q.qoq_percent !== undefined ? Number(q.qoq_percent) : null,
+        }));
+      }
+
       const source = Array.isArray(this.monthlyTrend) ? this.monthlyTrend : [];
       const defs = [
         { quarter: 'Q1', monthsLabel: 'Jan–Mar', indices: [0, 1, 2] },
@@ -1145,11 +1342,12 @@ export default {
       const prevIndex = quarters.findIndex((q) => q.quarter === currentQ.quarter) - 1;
       const prevQ = prevIndex >= 0 ? quarters[prevIndex] : null;
 
-      const avgMonthlyProfit = Math.round(currentQ.net_profit / 3);
-      const growthRate = currentQ.qoqPercent !== null
-        ? Math.max(-50, Math.min(50, currentQ.qoqPercent))
-        : 0;
-      const estimatedNextMonthProfit = Math.round(avgMonthlyProfit * (1 + (growthRate / 100) * 0.25));
+      const avgMonthlyProfit = this.apiGrowthMetrics && this.apiGrowthMetrics.quarter_forecast
+        ? Number(this.apiGrowthMetrics.quarter_forecast.avg_monthly_profit || 0)
+        : Math.round(currentQ.net_profit / 3);
+      const estimatedNextMonthProfit = this.apiGrowthMetrics && this.apiGrowthMetrics.quarter_forecast
+        ? Number(this.apiGrowthMetrics.quarter_forecast.estimated_next_month_profit || 0)
+        : Math.round(avgMonthlyProfit * (1 + (Math.max(-50, Math.min(50, currentQ.qoqPercent || 0)) / 100) * 0.25));
 
       let trendLabel = 'Tren Stabil';
       let analysisText = `Pada ${currentQ.quarter} (${currentQ.monthsLabel}), net profit setelah HPP tercatat Rp ${currentQ.net_profit.toLocaleString('id-ID')} (rata-rata Rp ${avgMonthlyProfit.toLocaleString('id-ID')}/bulan). Pertahankan porsi margin ${currentQ.marginPercent}% dan pantau kenaikan HPP untuk bulan berikutnya.`;
