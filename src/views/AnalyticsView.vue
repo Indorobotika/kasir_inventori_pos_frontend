@@ -1883,15 +1883,22 @@ export default {
         }
       }
     },
-    async runAiAnalysis(forceRefresh = false) {
+   async runAiAnalysis(forceRefresh = false) {
+      if (this.isAiLoading) return;
       this.isAiLoading = true;
       this.aiError = '';
       try {
-        const res = await apiClient.post('/analytics/ai-analysis', {
-          days: this.periodDays,
-          year: this.selectedYear,
-          refresh: forceRefresh,
-        });
+        const res = await apiClient.post(
+          '/analytics/ai-analysis',
+          {
+            days: this.periodDays,
+            year: this.selectedYear,
+            refresh: forceRefresh,
+          },
+          {
+            timeout: 20000,
+          }
+        );
         const data = res && res.data && res.data.data ? res.data.data : null;
         if (!data) {
           throw new Error('Hasil analisis tidak diterima.');
@@ -1908,6 +1915,7 @@ export default {
         this.isAiLoading = false;
       }
     },
+
   },
 };
 </script>
