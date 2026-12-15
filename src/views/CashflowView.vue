@@ -8,16 +8,6 @@
         </div>
       </div>
       <div class="d-flex flex-wrap align-center">
-        <v-text-field
-          v-model="month"
-          type="month"
-          outlined
-          dense
-          hide-details
-          class="rounded-lg mr-2 mb-2 mb-sm-0"
-          :class="$vuetify.theme.dark ? '' : 'white'"
-          style="width: 170px;"
-        ></v-text-field>
         <v-btn
           color="purple darken-2"
           outlined
@@ -32,6 +22,53 @@
         </v-btn>
       </div>
     </div>
+
+    <!-- Filter Rentang Tanggal -->
+    <v-card flat outlined class="pa-3 rounded-xl mb-4" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
+      <div class="d-flex flex-wrap align-center">
+        <span class="caption font-weight-bold grey--text mr-2 mb-2 mb-sm-0">Rentang Tanggal:</span>
+        <v-text-field
+          v-model="startDate"
+          type="date"
+          label="Dari Tanggal"
+          outlined
+          dense
+          hide-details
+          class="rounded-lg mr-2 mb-2 mb-sm-0"
+          style="width: 165px;"
+        ></v-text-field>
+        <v-text-field
+          v-model="endDate"
+          type="date"
+          label="Sampai Tanggal"
+          outlined
+          dense
+          hide-details
+          class="rounded-lg mr-2 mb-2 mb-sm-0"
+          style="width: 165px;"
+        ></v-text-field>
+        <v-btn
+          color="#0f4c3a"
+          dark
+          small
+          depressed
+          class="rounded-lg mr-2 mb-2 mb-sm-0"
+          @click="applyDateRangeFilter"
+        >
+          <v-icon left small>mdi-filter-variant</v-icon> Filter Rentang Tanggal
+        </v-btn>
+        <v-btn
+          v-if="hasAppliedDateRange || startDate || endDate"
+          outlined
+          small
+          color="grey darken-2"
+          class="rounded-lg mb-2 mb-sm-0"
+          @click="resetDateRangeFilter"
+        >
+          <v-icon left small>mdi-refresh</v-icon> Semua Data
+        </v-btn>
+      </div>
+    </v-card>
 
     <v-alert v-if="errorMessage && !dialog" type="error" dense outlined class="rounded-lg mb-4">
       {{ errorMessage }}
@@ -57,7 +94,9 @@
       </v-col>
       <v-col cols="12" md="4">
         <v-card flat outlined class="pa-4 rounded-xl h-100" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
-          <div class="caption grey--text font-weight-bold">SALDO BULAN INI (UANG RIIL)</div>
+          <div class="caption grey--text font-weight-bold">
+            {{ hasAppliedDateRange ? 'SALDO RENTANG TANGGAL (UANG RIIL)' : 'SALDO KESELURUHAN (UANG RIIL)' }}
+          </div>
           <div class="headline font-weight-bold teal--text text--darken-4 mt-1 tabular-num">
             Rp {{ netBalance.toLocaleString('id-ID') }}
           </div>
@@ -73,7 +112,7 @@
     <v-row class="mb-4">
       <v-col cols="12" md="4">
         <v-card flat outlined class="pa-4 rounded-xl h-100" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
-          <div class="caption grey--text font-weight-bold">DANA CSR TERKUMPUL (BULAN INI)</div>
+          <div class="caption grey--text font-weight-bold">DANA CSR TERKUMPUL</div>
           <div class="title font-weight-bold purple--text text--lighten-2 mt-1 tabular-num">
             Rp {{ csrCollected.toLocaleString('id-ID') }}
           </div>
@@ -82,7 +121,7 @@
       </v-col>
       <v-col cols="12" md="4">
         <v-card flat outlined class="pa-4 rounded-xl h-100" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
-          <div class="caption grey--text font-weight-bold">DANA CSR TERSALURKAN (BULAN INI)</div>
+          <div class="caption grey--text font-weight-bold">DANA CSR TERSALURKAN</div>
           <div class="title font-weight-bold orange--text text--lighten-2 mt-1 tabular-num">
             Rp {{ csrDisbursed.toLocaleString('id-ID') }}
           </div>
@@ -134,12 +173,14 @@
           </thead>
           <tbody>
             <tr v-if="displayedCashflows.length === 0">
-              <td colspan="5" class="text-center py-8 grey--text">Belum ada catatan kas yang sesuai filter bulan ini.</td>
+              <td colspan="5" class="text-center py-8 grey--text">
+                Belum ada catatan kas yang sesuai dengan filter saat ini.
+              </td>
             </tr>
-            <tr v-for="item in displayedCashflows" :key="item.id">
+            <tr v-for="(item, idx) in displayedCashflows" :key="item.id || idx">
               <td class="tabular-num">{{ formatDate(item.transaction_date || item.created_at) }}</td>
               <td>
-                <span>{{ item.category }}</span>
+                <span>{{ item.category || '-' }}</span>
                 <v-chip
                   x-small
                   class="ml-2 font-weight-bold"
@@ -293,12 +334,6 @@
 import { mapGetters } from 'vuex';
 import apiClient from '@/services/api';
 
-function getLocalMonthString(dateObj = new Date()) {
-  const year = dateObj.getFullYear();
-  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-  return `${year}-${month}`;
-}
-
 function getLocalDateString(dateObj = new Date()) {
   const year = dateObj.getFullYear();
   const month = String(dateObj.getMonth() + 1).padStart(2, '0');
@@ -320,14 +355,17 @@ function defaultForm() {
 export default {
   name: 'CashflowView',
   data: () => ({
-    month: getLocalMonthString(),
+    startDate: '',
+    endDate: '',
+    appliedStartDate: '',
+    appliedEndDate: '',
     sourceFilter: 'ALL',
     typeFilter: 'ALL',
     page: 1,
     perPage: 10,
-    apiRecords: [],
+    allRecords: [],
+    hasLoadedAll: false,
     apiSummary: null,
-    apiPagination: null,
     dialog: false,
     isCsrDisburseMode: false,
     isLoading: false,
@@ -337,139 +375,139 @@ export default {
     form: defaultForm(),
   }),
   computed: {
-    ...mapGetters(['cashflows']),
+    ...mapGetters(['cashflows', 'cashflowSummary']),
+    hasAppliedDateRange() {
+      return Boolean(this.appliedStartDate || this.appliedEndDate);
+    },
     activeCategory() {
       return this.isCsrDisburseMode ? 'Dana CSR' : (this.form.category || '');
     },
-    hasApiPaginatedPayload() {
-      return Array.isArray(this.apiRecords) && this.apiPagination !== null;
-    },
     sourceCashflowList() {
-      const base = this.hasApiPaginatedPayload
-        ? this.apiRecords
+      const base = this.hasLoadedAll
+        ? this.allRecords
         : (Array.isArray(this.cashflows) ? this.cashflows : []);
       return this.sortDescending(base);
     },
+    filteredCashflows() {
+      return this.sourceCashflowList.filter((item) => {
+        const rawDate = this.formatDate(item.transaction_date || item.created_at);
+        if (this.appliedStartDate && rawDate !== '-' && rawDate < this.appliedStartDate) {
+          return false;
+        }
+        if (this.appliedEndDate && rawDate !== '-' && rawDate > this.appliedEndDate) {
+          return false;
+        }
+        if (this.typeFilter !== 'ALL' && item.type !== this.typeFilter) {
+          return false;
+        }
+        if (this.sourceFilter !== 'ALL' && this.detectSource(item) !== this.sourceFilter) {
+          return false;
+        }
+        return true;
+      });
+    },
     totalIn() {
-      if (this.apiSummary && this.apiSummary.in !== undefined) {
-        return Number(this.apiSummary.in || 0);
+      if (!this.hasAppliedDateRange && this.typeFilter === 'ALL' && this.sourceFilter === 'ALL') {
+        const sumObj = this.apiSummary || this.cashflowSummary;
+        if (sumObj && sumObj.in !== undefined) {
+          return Number(sumObj.in || 0);
+        }
       }
-      return this.sourceCashflowList
+      return this.filteredCashflows
         .filter((r) => r.type === 'IN')
         .reduce((s, r) => s + Number(r.amount || 0), 0);
     },
     totalOut() {
-      if (this.apiSummary && this.apiSummary.out !== undefined) {
-        return Number(this.apiSummary.out || 0);
+      if (!this.hasAppliedDateRange && this.typeFilter === 'ALL' && this.sourceFilter === 'ALL') {
+        const sumObj = this.apiSummary || this.cashflowSummary;
+        if (sumObj && sumObj.out !== undefined) {
+          return Number(sumObj.out || 0);
+        }
       }
-      return this.sourceCashflowList
+      return this.filteredCashflows
         .filter((r) => r.type === 'OUT')
         .reduce((s, r) => s + Number(r.amount || 0), 0);
     },
     netBalance() {
-      if (this.apiSummary && this.apiSummary.balance !== undefined) {
-        return Number(this.apiSummary.balance || 0);
-      }
       return this.totalIn - this.totalOut;
     },
     cashBalance() {
-      if (this.apiSummary && this.apiSummary.cash_balance !== undefined) {
-        return Number(this.apiSummary.cash_balance || 0);
-      }
-      return this.sourceCashflowList
+      return this.filteredCashflows
         .filter((r) => this.detectSource(r) === 'CASH')
         .reduce((sum, r) => sum + (r.type === 'IN' ? Number(r.amount || 0) : -Number(r.amount || 0)), 0);
     },
     bankBalance() {
-      if (this.apiSummary && this.apiSummary.bank_balance !== undefined) {
-        return Number(this.apiSummary.bank_balance || 0);
-      }
-      return this.sourceCashflowList
+      return this.filteredCashflows
         .filter((r) => this.detectSource(r) === 'REKENING')
         .reduce((sum, r) => sum + (r.type === 'IN' ? Number(r.amount || 0) : -Number(r.amount || 0)), 0);
     },
     csrCollected() {
-      if (this.apiSummary && this.apiSummary.csr_collected !== undefined) {
+      if (!this.hasAppliedDateRange && this.apiSummary && this.apiSummary.csr_collected !== undefined) {
         return Number(this.apiSummary.csr_collected || 0);
       }
       return 0;
     },
     csrDisbursed() {
-      if (this.apiSummary && this.apiSummary.csr_disbursed !== undefined) {
-        return Number(this.apiSummary.csr_disbursed || 0);
-      }
-      return this.sourceCashflowList
+      return this.filteredCashflows
         .filter((r) => r.type === 'OUT' && String(r.category || '').trim().toLowerCase() === 'dana csr')
         .reduce((s, r) => s + Number(r.amount || 0), 0);
     },
     csrRemaining() {
-      if (this.apiSummary && this.apiSummary.csr_remaining !== undefined) {
+      if (!this.hasAppliedDateRange && this.apiSummary && this.apiSummary.csr_remaining !== undefined) {
         return Number(this.apiSummary.csr_remaining || 0);
       }
       return Math.max(0, this.csrCollected - this.csrDisbursed);
     },
-    filteredCashflows() {
-      return this.sourceCashflowList.filter((item) => {
-        const matchType = this.typeFilter === 'ALL' || item.type === this.typeFilter;
-        const matchSource = this.sourceFilter === 'ALL' || this.detectSource(item) === this.sourceFilter;
-        return matchType && matchSource;
-      });
-    },
     effectiveTotal() {
-      if (this.hasApiPaginatedPayload && this.apiPagination.total !== undefined) {
-        return Number(this.apiPagination.total || 0);
-      }
       return this.filteredCashflows.length;
     },
     effectiveLastPage() {
-      if (this.hasApiPaginatedPayload && this.apiPagination.last_page !== undefined) {
-        return Math.max(1, Number(this.apiPagination.last_page || 1));
-      }
-      return Math.max(1, Math.ceil(this.filteredCashflows.length / this.perPage));
+      return Math.max(1, Math.ceil(this.effectiveTotal / this.perPage));
     },
     displayedCashflows() {
-      if (this.hasApiPaginatedPayload) {
-        return this.filteredCashflows;
-      }
-      const start = (this.page - 1) * this.perPage;
+      const safePage = Math.min(Math.max(1, this.page), this.effectiveLastPage);
+      const start = (safePage - 1) * this.perPage;
       return this.filteredCashflows.slice(start, start + this.perPage);
     },
     rangeText() {
       if (this.effectiveTotal === 0 || this.displayedCashflows.length === 0) {
         return '0–0';
       }
-      if (this.hasApiPaginatedPayload && this.apiPagination.from !== undefined && this.apiPagination.to !== undefined) {
-        return `${this.apiPagination.from}–${this.apiPagination.to}`;
-      }
-      const start = (this.page - 1) * this.perPage + 1;
+      const safePage = Math.min(Math.max(1, this.page), this.effectiveLastPage);
+      const start = (safePage - 1) * this.perPage + 1;
       const end = Math.min(this.effectiveTotal, start + this.displayedCashflows.length - 1);
       return `${start}–${end}`;
     },
   },
   watch: {
-    month(newVal) {
-      if (newVal) {
-        this.page = 1;
-        this.loadCashflows();
-      }
-    },
     sourceFilter() {
       this.page = 1;
-      if (this.hasApiPaginatedPayload) {
-        this.loadCashflows();
-      }
     },
     typeFilter() {
       this.page = 1;
-      if (this.hasApiPaginatedPayload) {
-        this.loadCashflows();
-      }
     },
   },
   async created() {
-    await this.loadCashflows();
+    await this.loadAllCashflows();
   },
   methods: {
+    applyDateRangeFilter() {
+      if (this.startDate && this.endDate && this.startDate > this.endDate) {
+        this.appliedStartDate = this.endDate;
+        this.appliedEndDate = this.startDate;
+      } else {
+        this.appliedStartDate = this.startDate || '';
+        this.appliedEndDate = this.endDate || '';
+      }
+      this.page = 1;
+    },
+    resetDateRangeFilter() {
+      this.startDate = '';
+      this.endDate = '';
+      this.appliedStartDate = '';
+      this.appliedEndDate = '';
+      this.page = 1;
+    },
     sortDescending(list) {
       return [...list].sort((a, b) => {
         const dateA = String(a.transaction_date || a.created_at || '').slice(0, 10);
@@ -526,41 +564,82 @@ export default {
     },
     onPerPageChange() {
       this.page = 1;
-      if (this.hasApiPaginatedPayload) {
-        this.loadCashflows();
-      }
     },
     onPageChange(nextPage) {
       this.page = nextPage || 1;
-      if (this.hasApiPaginatedPayload) {
-        this.loadCashflows();
-      }
     },
-    async loadCashflows() {
+    extractRecordsAndMeta(resData) {
+      if (!resData) return null;
+      if (Array.isArray(resData)) {
+        return { records: resData, summary: null, lastPage: 1 };
+      }
+      const d1 = resData.data;
+      if (d1 && Array.isArray(d1.records)) {
+        const pag = d1.pagination || {};
+        return {
+          records: d1.records,
+          summary: d1.summary || resData.summary || null,
+          lastPage: Number(pag.last_page || 1),
+        };
+      }
+      if (d1 && Array.isArray(d1.data)) {
+        return {
+          records: d1.data,
+          summary: d1.summary || resData.summary || null,
+          lastPage: Number(d1.last_page || 1),
+        };
+      }
+      if (Array.isArray(d1)) {
+        return { records: d1, summary: resData.summary || null, lastPage: 1 };
+      }
+      if (Array.isArray(resData.records)) {
+        const pag = resData.pagination || {};
+        return {
+          records: resData.records,
+          summary: resData.summary || null,
+          lastPage: Number(pag.last_page || 1),
+        };
+      }
+      return null;
+    },
+    async loadAllCashflows() {
       this.isLoading = true;
       this.errorMessage = '';
       try {
-        const res = await apiClient.get('/cashflows', {
-          params: {
-            month: this.month,
-            page: this.page,
-            per_page: this.perPage,
-            type: this.typeFilter,
-            source: this.sourceFilter,
-          },
-        });
-        const payload = res && res.data && res.data.data ? res.data.data : null;
+        let currentPage = 1;
+        let lastPage = 1;
+        const collected = [];
+        let latestSummary = null;
+        let gotResponse = false;
 
-        if (payload && Array.isArray(payload.records) && payload.pagination) {
-          this.apiRecords = payload.records;
-          this.apiSummary = payload.summary || null;
-          this.apiPagination = payload.pagination;
-          this.page = Number(payload.pagination.current_page || this.page || 1);
-        } else {
-          this.apiRecords = [];
-          this.apiSummary = null;
-          this.apiPagination = null;
-          await this.$store.dispatch('fetchCashflows', this.month);
+        while (currentPage <= lastPage && currentPage <= 200) {
+          const res = await apiClient.get('/cashflows', {
+            params: { page: currentPage, per_page: 50 },
+          });
+          const parsed = this.extractRecordsAndMeta(res ? res.data : null);
+          if (!parsed) break;
+
+          gotResponse = true;
+          if (parsed.summary) latestSummary = parsed.summary;
+          if (parsed.records.length === 0) break;
+
+          collected.push(...parsed.records);
+          lastPage = Math.max(1, Number(parsed.lastPage || 1));
+          currentPage += 1;
+        }
+
+        if (gotResponse) {
+          const uniqueMap = new Map();
+          collected.forEach((item, idx) => {
+            const key = item && item.id !== undefined && item.id !== null ? `id_${item.id}` : `idx_${idx}`;
+            uniqueMap.set(key, item);
+          });
+          this.allRecords = Array.from(uniqueMap.values());
+          this.apiSummary = latestSummary;
+          this.hasLoadedAll = true;
+        } else if (this.$store && this.$store._actions && this.$store._actions.fetchCashflows) {
+          await this.$store.dispatch('fetchCashflows');
+          this.hasLoadedAll = false;
         }
       } catch (err) {
         if (err && err.response && err.response.status === 401) {
@@ -596,7 +675,7 @@ export default {
 
         await apiClient.post('/cashflows', payload);
         this.page = 1;
-        await this.loadCashflows();
+        await this.loadAllCashflows();
 
         this.dialog = false;
         this.isCsrDisburseMode = false;
@@ -617,7 +696,7 @@ export default {
       this.errorMessage = '';
       try {
         await apiClient.delete(`/cashflows/${id}`);
-        await this.loadCashflows();
+        await this.loadAllCashflows();
       } catch (err) {
         this.errorMessage = 'Gagal menghapus catatan kas dari server.';
       } finally {

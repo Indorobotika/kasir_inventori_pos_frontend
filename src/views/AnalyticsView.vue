@@ -22,7 +22,7 @@
         ></v-select>
         <v-select
           v-model="period"
-          :items="['7 hari', '30 hari', '90 hari']"
+          :items="['7 hari', '30 hari', '90 hari', '365 hari']"
           outlined
           dense
           hide-details
@@ -255,6 +255,211 @@
           </div>
         </div>
       </div>
+    </v-card>
+
+    <!-- GRAFIK & ANALISIS TREN PER KUARTAL (3 BULANAN) -->
+    <v-card flat outlined class="pa-4 pa-md-5 rounded-xl mb-4 kpi-card anim-fade-up" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
+      <div class="d-flex flex-wrap justify-space-between align-center mb-3">
+        <div class="mb-2 mb-md-0">
+          <div class="subtitle-1 font-weight-bold">Grafik Tren Per Kuartal ({{ selectedYear }})</div>
+          <div class="caption grey--text">
+            Pendapatan bersih setelah HPP (Net Profit = Penjualan Bersih &minus; HPP) per blok 3 bulan untuk proyeksi bulan ke depan
+          </div>
+        </div>
+        <v-chip
+          small
+          :color="$vuetify.theme.dark ? 'teal darken-4' : 'teal lighten-5'"
+          :class="$vuetify.theme.dark ? 'teal--text text--lighten-3' : 'teal--text'"
+          class="font-weight-bold"
+        >
+          {{ quarterForecast.trendLabel }}
+        </v-chip>
+      </div>
+
+      <!-- Grafik Batang Full Lebar Q1 - Q4 -->
+      <div class="mb-4">
+        <div class="d-flex flex-wrap justify-space-between align-center mb-2">
+          <div class="caption font-weight-bold grey--text">
+            PERBANDINGAN PENJUALAN BERSIH, HPP &amp; NET PROFIT ({{ selectedYear }})
+          </div>
+          <div class="d-flex flex-wrap align-center">
+            <span class="d-inline-flex align-center caption mr-3">
+              <span class="rounded-circle mr-1" style="width: 9px; height: 9px; background: #0f4c3a; display: inline-block;"></span>
+              Bersih
+            </span>
+            <span class="d-inline-flex align-center caption mr-3">
+              <span class="rounded-circle mr-1" style="width: 9px; height: 9px; background: #e53935; display: inline-block;"></span>
+              HPP
+            </span>
+            <span class="d-inline-flex align-center caption">
+              <span class="rounded-circle mr-1" style="width: 9px; height: 9px; background: #f5820d; display: inline-block;"></span>
+              Net Profit
+            </span>
+          </div>
+        </div>
+
+        <svg
+          viewBox="0 0 800 220"
+          style="width: 100%; height: 220px; display: block;"
+        >
+          <line
+            v-for="y in [28, 88, 148]"
+            :key="y"
+            x1="24"
+            :y1="y"
+            x2="776"
+            :y2="y"
+            :stroke="$vuetify.theme.dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'"
+            stroke-dasharray="4 4"
+            stroke-width="1"
+          />
+          <line
+            x1="24"
+            y1="172"
+            x2="776"
+            y2="172"
+            :stroke="$vuetify.theme.dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.14)'"
+            stroke-width="1"
+          />
+
+          <g
+            v-for="(bar, idx) in quarterlyChartBars"
+            :key="bar.quarter"
+          >
+            <rect
+              :x="bar.xSales"
+              :y="172 - (barsAnimated ? bar.hSales : 2)"
+              :width="bar.barWidth"
+              :height="barsAnimated ? bar.hSales : 2"
+              rx="4"
+              fill="#0f4c3a"
+              class="peak-bar"
+              :style="{ transitionDelay: (idx * 45) + 'ms' }"
+            >
+              <title>{{ bar.quarter }} ({{ bar.monthsLabel }}) - Penjualan Bersih: Rp {{ bar.net_sales.toLocaleString('id-ID') }}</title>
+            </rect>
+
+            <rect
+              :x="bar.xCost"
+              :y="172 - (barsAnimated ? bar.hCost : 2)"
+              :width="bar.barWidth"
+              :height="barsAnimated ? bar.hCost : 2"
+              rx="4"
+              fill="#e53935"
+              class="peak-bar"
+              :style="{ transitionDelay: (idx * 45 + 20) + 'ms' }"
+            >
+              <title>{{ bar.quarter }} ({{ bar.monthsLabel }}) - HPP: Rp {{ bar.total_cost.toLocaleString('id-ID') }}</title>
+            </rect>
+
+            <rect
+              :x="bar.xProfit"
+              :y="172 - (barsAnimated ? bar.hProfit : 2)"
+              :width="bar.barWidth"
+              :height="barsAnimated ? bar.hProfit : 2"
+              rx="4"
+              :fill="bar.net_profit < 0 ? '#b71c1c' : '#f5820d'"
+              class="peak-bar"
+              :style="{ transitionDelay: (idx * 45 + 40) + 'ms' }"
+            >
+              <title>{{ bar.quarter }} ({{ bar.monthsLabel }}) - Net Profit: Rp {{ bar.net_profit.toLocaleString('id-ID') }}</title>
+            </rect>
+
+            <text
+              :x="bar.xProfit + bar.barWidth / 2"
+              :y="165 - (barsAnimated ? bar.hProfit : 2)"
+              text-anchor="middle"
+              font-size="10"
+              font-weight="700"
+              :fill="$vuetify.theme.dark ? '#ffcc80' : '#d86b00'"
+            >
+              {{ formatCompactRp(bar.net_profit) }}
+            </text>
+
+            <text
+              :x="bar.centerX"
+              y="190"
+              text-anchor="middle"
+              font-size="12"
+              font-weight="700"
+              :fill="$vuetify.theme.dark ? '#e0e0e0' : '#333333'"
+            >
+              {{ bar.quarter }}
+            </text>
+            <text
+              :x="bar.centerX"
+              y="206"
+              text-anchor="middle"
+              font-size="10"
+              :fill="$vuetify.theme.dark ? '#9e9e9e' : '#757575'"
+            >
+              {{ bar.monthsLabel }}
+            </text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Ringkasan 4 Kuartal (Q1 - Q4) -->
+      <v-row class="mb-3">
+        <v-col
+          v-for="q in quarterlySummary"
+          :key="q.quarter"
+          cols="12"
+          sm="6"
+          md="3"
+          class="mb-2 mb-md-0"
+        >
+          <v-sheet
+            :color="$vuetify.theme.dark ? '#282828' : '#f7faf8'"
+            class="pa-3 rounded-xl h-100"
+          >
+            <div class="d-flex justify-space-between align-center">
+              <span class="caption font-weight-bold grey--text">{{ q.quarter }} ({{ q.monthsLabel }})</span>
+              <v-chip
+                v-if="q.qoqPercent !== null"
+                x-small
+                :color="q.qoqPercent >= 0 ? 'green lighten-5' : 'red lighten-5'"
+                :class="q.qoqPercent >= 0 ? 'green--text' : 'red--text'"
+                class="font-weight-bold"
+              >
+                {{ q.qoqPercent >= 0 ? '+' : '' }}{{ q.qoqPercent }}%
+              </v-chip>
+            </div>
+            <div
+              class="subtitle-1 font-weight-bold mt-1 tabular-num"
+              :class="q.net_profit >= 0 ? 'teal--text text--lighten-2' : 'red--text'"
+            >
+              Rp {{ q.net_profit.toLocaleString('id-ID') }}
+            </div>
+            <div class="caption grey--text tabular-num">
+              Bersih: Rp {{ q.net_sales.toLocaleString('id-ID') }} · HPP: Rp {{ q.total_cost.toLocaleString('id-ID') }}
+            </div>
+          </v-sheet>
+        </v-col>
+      </v-row>
+
+      <!-- Analisis Bulan ke Depan dari Tren 3 Bulanan -->
+      <v-sheet
+        :color="$vuetify.theme.dark ? '#242927' : '#f1f7f4'"
+        class="pa-3 pa-md-4 rounded-xl"
+      >
+        <v-row align="center">
+          <v-col cols="12" md="4">
+            <div class="caption grey--text font-weight-bold">ESTIMASI NET PROFIT / BULAN DEPAN</div>
+            <div class="headline font-weight-bold teal--text text--lighten-2 mt-1 tabular-num">
+              Rp {{ quarterForecast.estimatedNextMonthProfit.toLocaleString('id-ID') }}
+            </div>
+            <div class="caption grey--text mt-1">
+              Basis {{ quarterForecast.referenceQuarter }} (rata-rata Rp {{ quarterForecast.avgMonthlyProfit.toLocaleString('id-ID') }}/bln)
+            </div>
+          </v-col>
+          <v-col cols="12" md="8">
+            <div class="body-2 grey--text text--darken-2">
+              {{ quarterForecast.analysisText }}
+            </div>
+          </v-col>
+        </v-row>
+      </v-sheet>
     </v-card>
 
     <!-- VALUASI STOK SAAT INI (BERBASIS HPP) -->
@@ -838,6 +1043,137 @@ export default {
           barColor: colorMap[metric] || '#0f4c3a',
         };
       });
+    },
+    quarterlySummary() {
+      const source = Array.isArray(this.monthlyTrend) ? this.monthlyTrend : [];
+      const defs = [
+        { quarter: 'Q1', monthsLabel: 'Jan–Mar', indices: [0, 1, 2] },
+        { quarter: 'Q2', monthsLabel: 'Apr–Jun', indices: [3, 4, 5] },
+        { quarter: 'Q3', monthsLabel: 'Jul–Sep', indices: [6, 7, 8] },
+        { quarter: 'Q4', monthsLabel: 'Okt–Des', indices: [9, 10, 11] },
+      ];
+
+      const rawQuarters = defs.map((def) => {
+        const items = def.indices.map((i) => source[i] || {});
+        const netSales = items.reduce((sum, m) => sum + Number(m.net_sales || 0), 0);
+        const totalCost = items.reduce((sum, m) => sum + Number(m.total_cost || 0), 0);
+        const netProfit = items.reduce((sum, m) => {
+          if (m.net_profit !== undefined && m.net_profit !== null) {
+            return sum + Number(m.net_profit || 0);
+          }
+          return sum + (Number(m.net_sales || 0) - Number(m.total_cost || 0));
+        }, 0);
+        const transactions = items.reduce((sum, m) => sum + Number(m.transactions || 0), 0);
+        const marginPercent = netSales > 0 ? Math.round((netProfit / netSales) * 1000) / 10 : 0;
+
+        return {
+          quarter: def.quarter,
+          monthsLabel: def.monthsLabel,
+          net_sales: netSales,
+          total_cost: totalCost,
+          net_profit: netProfit,
+          transactions,
+          marginPercent,
+          hasActivity: transactions > 0 || netSales !== 0 || totalCost !== 0 || netProfit !== 0,
+        };
+      });
+
+      return rawQuarters.map((q, idx) => {
+        if (idx === 0) {
+          return { ...q, qoqPercent: null };
+        }
+        const prev = rawQuarters[idx - 1];
+        if (!prev || prev.net_profit === 0) {
+          return { ...q, qoqPercent: null };
+        }
+        const diffRatio = ((q.net_profit - prev.net_profit) / Math.abs(prev.net_profit)) * 100;
+        return {
+          ...q,
+          qoqPercent: Math.round(diffRatio * 10) / 10,
+        };
+      });
+    },
+    quarterlyChartBars() {
+      const list = Array.isArray(this.quarterlySummary) ? this.quarterlySummary : [];
+      const maxVal = Math.max(
+        1,
+        ...list.flatMap((q) => [
+          Math.abs(Number(q.net_sales || 0)),
+          Math.abs(Number(q.total_cost || 0)),
+          Math.abs(Number(q.net_profit || 0)),
+        ])
+      );
+
+      const maxBarHeight = 132;
+      const chartWidth = 752;
+      const startX = 24;
+      const slotWidth = chartWidth / 4;
+      const barWidth = 34;
+      const gap = 8;
+      const groupWidth = barWidth * 3 + gap * 2;
+
+      return list.map((q, idx) => {
+        const groupLeft = startX + idx * slotWidth + (slotWidth - groupWidth) / 2;
+        const xSales = Math.round(groupLeft);
+        const xCost = Math.round(groupLeft + barWidth + gap);
+        const xProfit = Math.round(groupLeft + (barWidth + gap) * 2);
+
+        const hSales = q.net_sales > 0 ? Math.max(4, Math.round((Math.abs(q.net_sales) / maxVal) * maxBarHeight)) : 2;
+        const hCost = q.total_cost > 0 ? Math.max(4, Math.round((Math.abs(q.total_cost) / maxVal) * maxBarHeight)) : 2;
+        const hProfit = q.net_profit !== 0 ? Math.max(4, Math.round((Math.abs(q.net_profit) / maxVal) * maxBarHeight)) : 2;
+
+        return {
+          ...q,
+          barWidth,
+          xSales,
+          xCost,
+          xProfit,
+          centerX: Math.round(groupLeft + groupWidth / 2),
+          hSales,
+          hCost,
+          hProfit,
+        };
+      });
+    },
+    quarterForecast() {
+      const quarters = this.quarterlySummary;
+      const activeQuarters = quarters.filter((q) => q.hasActivity);
+      const currentQ = activeQuarters.length > 0
+        ? activeQuarters[activeQuarters.length - 1]
+        : quarters[quarters.length - 1];
+
+      const prevIndex = quarters.findIndex((q) => q.quarter === currentQ.quarter) - 1;
+      const prevQ = prevIndex >= 0 ? quarters[prevIndex] : null;
+
+      const avgMonthlyProfit = Math.round(currentQ.net_profit / 3);
+      const growthRate = currentQ.qoqPercent !== null
+        ? Math.max(-50, Math.min(50, currentQ.qoqPercent))
+        : 0;
+      const estimatedNextMonthProfit = Math.round(avgMonthlyProfit * (1 + (growthRate / 100) * 0.25));
+
+      let trendLabel = 'Tren Stabil';
+      let analysisText = `Pada ${currentQ.quarter} (${currentQ.monthsLabel}), net profit setelah HPP tercatat Rp ${currentQ.net_profit.toLocaleString('id-ID')} (rata-rata Rp ${avgMonthlyProfit.toLocaleString('id-ID')}/bulan). Pertahankan porsi margin ${currentQ.marginPercent}% dan pantau kenaikan HPP untuk bulan berikutnya.`;
+
+      if (prevQ && prevQ.hasActivity) {
+        const diff = currentQ.net_profit - prevQ.net_profit;
+        const absDiff = Math.abs(diff).toLocaleString('id-ID');
+
+        if (diff > 0) {
+          trendLabel = 'Tren Naik (Positif)';
+          analysisText = `Net profit 3 bulanan meningkat Rp ${absDiff} (${currentQ.qoqPercent >= 0 ? '+' + currentQ.qoqPercent + '%' : currentQ.qoqPercent + '%'}) dari ${prevQ.quarter} ke ${currentQ.quarter}. Untuk bulan ke depan, jaga stok produk terlaris dan pertahankan margin ${currentQ.marginPercent}% agar HPP tidak menggerus laba.`;
+        } else if (diff < 0) {
+          trendLabel = 'Tren Turun (Perlu Evaluasi)';
+          analysisText = `Net profit 3 bulanan turun Rp ${absDiff} (${currentQ.qoqPercent}%) dibanding ${prevQ.quarter}. Untuk bulan ke depan, evaluasi kenaikan HPP terhadap harga jual dan fokuskan promosi/operasional pada item dengan margin terbaik.`;
+        }
+      }
+
+      return {
+        referenceQuarter: currentQ.quarter,
+        avgMonthlyProfit,
+        estimatedNextMonthProfit,
+        trendLabel,
+        analysisText,
+      };
     },
     inventoryValuation() {
       const val = this.analyticsData && this.analyticsData.inventory_valuation
