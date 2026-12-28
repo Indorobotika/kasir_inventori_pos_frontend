@@ -709,6 +709,171 @@
       </v-sheet>
     </v-card>
 
+        <!-- ANALITIK NET PROFIT TAHUN KE TAHUN (YoY) -->
+    <v-card flat outlined class="pa-4 pa-md-5 rounded-xl mb-4 kpi-card anim-fade-up" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
+      <div class="d-flex flex-wrap justify-space-between align-center mb-3">
+        <div class="mb-2 mb-md-0">
+          <div class="subtitle-1 font-weight-bold">Analitik Net Profit Tahun ke Tahun</div>
+          <div class="caption grey--text">
+            Perbandingan laba bersih (Net Profit = Penjualan Bersih &minus; Tax &minus; HPP), omzet, dan pertumbuhan YoY antar tahun
+          </div>
+        </div>
+        <v-chip
+          small
+          :color="yearlyGrowthChip.color"
+          :class="yearlyGrowthChip.textClass"
+          class="font-weight-bold"
+        >
+          {{ yearlyGrowthChip.label }}
+        </v-chip>
+      </div>
+
+      <!-- Ringkasan Kumulatif Semua Tahun -->
+      <v-row class="mb-3">
+        <v-col cols="12" sm="4" class="py-1">
+          <v-sheet :color="$vuetify.theme.dark ? '#282828' : '#f4f8f6'" class="pa-3 rounded-xl h-100 stat-tile-light">
+            <div class="caption grey--text font-weight-bold">TOTAL NET PROFIT (SEMUA TAHUN)</div>
+            <div class="subtitle-1 font-weight-bold teal--text text--lighten-2 mt-1 tabular-num">
+              Rp {{ yearlySummaryStats.totalProfit.toLocaleString('id-ID') }}
+            </div>
+            <div class="caption grey--text mt-1">Akumulasi {{ yearlyProfitTrend.length }} tahun tercatat</div>
+          </v-sheet>
+        </v-col>
+        <v-col cols="12" sm="4" class="py-1">
+          <v-sheet :color="$vuetify.theme.dark ? '#282828' : '#fafafa'" class="pa-3 rounded-xl h-100 stat-tile-light">
+            <div class="caption grey--text font-weight-bold">TAHUN TERBAIK</div>
+            <div class="subtitle-1 font-weight-bold orange--text text--darken-2 mt-1 tabular-num">
+              {{ yearlySummaryStats.bestYear.year }} · Rp {{ yearlySummaryStats.bestYear.net_profit.toLocaleString('id-ID') }}
+            </div>
+            <div class="caption grey--text mt-1">Margin {{ yearlySummaryStats.bestYear.margin }}%</div>
+          </v-sheet>
+        </v-col>
+        <v-col cols="12" sm="4" class="py-1">
+          <v-sheet :color="$vuetify.theme.dark ? '#282828' : '#fafafa'" class="pa-3 rounded-xl h-100 stat-tile-light">
+            <div class="caption grey--text font-weight-bold">RATA-RATA NET PROFIT / TAHUN</div>
+            <div class="subtitle-1 font-weight-bold mt-1 tabular-num">
+              Rp {{ yearlySummaryStats.avgProfit.toLocaleString('id-ID') }}
+            </div>
+            <div class="caption grey--text mt-1">Rata-rata margin {{ yearlySummaryStats.avgMargin }}%</div>
+          </v-sheet>
+        </v-col>
+      </v-row>
+
+      <!-- Grafik Batang Net Profit Antar Tahun -->
+      <div style="overflow-x: auto; white-space: nowrap;" class="mb-3">
+        <div
+          class="d-flex align-end justify-space-around pt-6 px-4"
+          style="height: 185px; min-width: 360px;"
+        >
+          <div
+            v-for="(yr, idx) in formattedYearlyTrend"
+            :key="'yr-bar-' + yr.year"
+            class="d-flex flex-column align-center mx-2"
+            style="min-width: 56px; flex: 1; max-width: 90px;"
+          >
+            <div class="caption font-weight-bold mb-1 tabular-num" style="font-size: 11px;">
+              {{ yr.net_profit !== 0 ? formatCompactRp(yr.net_profit) : 'Rp 0' }}
+            </div>
+            <v-tooltip top>
+              <template v-slot:activator="{ on, attrs }">
+                <div
+                  v-bind="attrs"
+                  v-on="on"
+                  class="rounded-t-lg peak-bar"
+                  :style="{
+                    width: '100%',
+                    maxWidth: '48px',
+                    height: (barsAnimated ? Math.max(10, yr.heightPercent) : 8) + 'px',
+                    backgroundColor: yr.net_profit < 0
+                      ? '#e53935'
+                      : (yr.year === Number(selectedYear) ? '#f5820d' : '#0f4c3a'),
+                    opacity: yr.net_profit === 0 ? 0.25 : 1,
+                    transitionDelay: (idx * 50) + 'ms'
+                  }"
+                ></div>
+              </template>
+              <div>
+                <div class="font-weight-bold">Tahun {{ yr.year }} ({{ yr.transactions }} order)</div>
+                <div>Penjualan Bersih: Rp {{ yr.net_sales.toLocaleString('id-ID') }}</div>
+                <div>HPP: Rp {{ yr.total_cost.toLocaleString('id-ID') }}</div>
+                <div class="font-weight-bold">Net Profit: Rp {{ yr.net_profit.toLocaleString('id-ID') }} ({{ yr.margin }}%)</div>
+                <div v-if="yr.yoyPercent !== null">
+                  Pertumbuhan YoY: {{ yr.yoyPercent >= 0 ? '+' : '' }}{{ yr.yoyPercent }}%
+                </div>
+              </div>
+            </v-tooltip>
+            <div
+              class="caption mt-1"
+              :class="yr.year === Number(selectedYear) ? 'font-weight-bold orange--text text--darken-2' : 'font-weight-medium'"
+              style="font-size: 12px;"
+            >
+              {{ yr.year }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabel Rincian Tahun ke Tahun -->
+      <v-simple-table dense class="rounded-lg" :style="{ backgroundColor: $vuetify.theme.dark ? '#252525' : '#fafafa' }">
+        <template v-slot:default>
+          <thead>
+            <tr>
+              <th class="text-left">Tahun</th>
+              <th class="text-right">Order</th>
+              <th class="text-right">Penjualan Bersih</th>
+              <th class="text-right">HPP</th>
+              <th class="text-right">Net Profit</th>
+              <th class="text-right">Margin</th>
+              <th class="text-right">YoY</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="yr in formattedYearlyTrend"
+              :key="'yr-row-' + yr.year"
+              :style="yr.year === Number(selectedYear) ? { backgroundColor: $vuetify.theme.dark ? 'rgba(245,130,13,0.12)' : 'rgba(15,76,58,0.06)' } : {}"
+            >
+              <td class="font-weight-bold">
+                {{ yr.year }}
+                <v-chip
+                  v-if="yr.year === Number(selectedYear)"
+                  x-small
+                  color="#0f4c3a"
+                  dark
+                  class="ml-1"
+                >
+                  Aktif
+                </v-chip>
+              </td>
+              <td class="text-right tabular-num">{{ yr.transactions.toLocaleString('id-ID') }}</td>
+              <td class="text-right tabular-num">Rp {{ yr.net_sales.toLocaleString('id-ID') }}</td>
+              <td class="text-right tabular-num">Rp {{ yr.total_cost.toLocaleString('id-ID') }}</td>
+              <td
+                class="text-right font-weight-bold tabular-num"
+                :class="yr.net_profit >= 0 ? 'teal--text text--lighten-2' : 'red--text'"
+              >
+                Rp {{ yr.net_profit.toLocaleString('id-ID') }}
+              </td>
+              <td class="text-right tabular-num">{{ yr.margin }}%</td>
+              <td class="text-right">
+                <v-chip
+                  v-if="yr.yoyPercent !== null"
+                  x-small
+                  :color="$vuetify.theme.dark ? (yr.yoyPercent >= 0 ? 'green darken-4' : 'red darken-4') : (yr.yoyPercent >= 0 ? 'green lighten-5' : 'red lighten-5')"
+                  :class="$vuetify.theme.dark ? (yr.yoyPercent >= 0 ? 'green--text text--lighten-3' : 'red--text text--lighten-3') : (yr.yoyPercent >= 0 ? 'green--text' : 'red--text')"
+                  class="font-weight-bold"
+                >
+                  {{ yr.yoyPercent >= 0 ? '+' : '' }}{{ yr.yoyPercent }}%
+                </v-chip>
+                <span v-else class="caption grey--text">-</span>
+              </td>
+            </tr>
+          </tbody>
+        </template>
+      </v-simple-table>
+    </v-card>
+
+
     <!-- VALUASI STOK SAAT INI (BERBASIS HPP) -->
     <v-card flat outlined class="pa-4 pa-md-5 rounded-xl mb-4 kpi-card anim-fade-up" :color="$vuetify.theme.dark ? '#1e1e1e' : 'white'">
       <div class="d-flex flex-wrap justify-space-between align-center mb-3">
@@ -1739,6 +1904,114 @@ export default {
       if (st === 'Kritis') return this.$vuetify.theme.dark ? 'red--text text--lighten-3' : 'red--text';
       return this.$vuetify.theme.dark ? 'amber--text text--lighten-3' : 'orange--text text--darken-4';
     },
+
+        yearlyProfitTrend() {
+      const fromApi = this.analyticsData && Array.isArray(this.analyticsData.yearly_trend)
+        ? this.analyticsData.yearly_trend
+        : [];
+
+      if (fromApi.length > 0) {
+        return [...fromApi]
+          .map((item) => {
+            const netSales = Number(item.net_sales || 0);
+            const totalCost = Number(item.total_cost || 0);
+            const netProfit = item.net_profit !== undefined && item.net_profit !== null
+              ? Number(item.net_profit)
+              : (netSales - totalCost);
+            return {
+              year: Number(item.year),
+              transactions: Number(item.transactions || 0),
+              net_sales: netSales,
+              total_cost: totalCost,
+              net_profit: netProfit,
+              margin: netSales > 0 ? Math.round((netProfit / netSales) * 1000) / 10 : 0,
+            };
+          })
+          .sort((a, b) => a.year - b.year);
+      }
+
+      // Fallback otomatis jika API belum mengirim yearly_trend:
+      // tetap tampilkan tahun yang sedang dipilih dari annualTotals
+      const currentTransactions = this.monthlyTrend.reduce((sum, m) => sum + Number(m.transactions || 0), 0);
+      const ns = this.annualTotals.net_sales;
+      const np = this.annualTotals.net_profit;
+      return [
+        {
+          year: Number(this.selectedYear),
+          transactions: currentTransactions,
+          net_sales: ns,
+          total_cost: this.annualTotals.total_cost,
+          net_profit: np,
+          margin: ns > 0 ? Math.round((np / ns) * 1000) / 10 : 0,
+        },
+      ];
+    },
+    formattedYearlyTrend() {
+      const list = this.yearlyProfitTrend;
+      const maxAbs = Math.max(...list.map((y) => Math.abs(y.net_profit)), 0);
+
+      return list.map((yr, idx) => {
+        let yoyPercent = null;
+        if (idx > 0) {
+          const prev = list[idx - 1];
+          if (prev && prev.net_profit !== 0) {
+            const ratio = ((yr.net_profit - prev.net_profit) / Math.abs(prev.net_profit)) * 100;
+            yoyPercent = Math.round(ratio * 10) / 10;
+          }
+        }
+        return {
+          ...yr,
+          yoyPercent,
+          heightPercent: maxAbs > 0 ? Math.round((Math.abs(yr.net_profit) / maxAbs) * 115) : 0,
+        };
+      });
+    },
+    yearlySummaryStats() {
+      const list = this.yearlyProfitTrend;
+      if (!list.length) {
+        return {
+          totalProfit: 0,
+          avgProfit: 0,
+          avgMargin: 0,
+          bestYear: { year: this.selectedYear, net_profit: 0, margin: 0 },
+        };
+      }
+      const totalProfit = list.reduce((sum, y) => sum + y.net_profit, 0);
+      const totalSales = list.reduce((sum, y) => sum + y.net_sales, 0);
+      const avgProfit = Math.round(totalProfit / list.length);
+      const avgMargin = totalSales > 0 ? Math.round((totalProfit / totalSales) * 1000) / 10 : 0;
+      const bestYear = [...list].sort((a, b) => b.net_profit - a.net_profit)[0];
+
+      return {
+        totalProfit,
+        avgProfit,
+        avgMargin,
+        bestYear,
+      };
+    },
+    yearlyGrowthChip() {
+      const active = this.formattedYearlyTrend.find((y) => y.year === Number(this.selectedYear))
+        || this.formattedYearlyTrend[this.formattedYearlyTrend.length - 1];
+
+      if (!active || active.yoyPercent === null) {
+        return {
+          label: `Tahun ${active ? active.year : this.selectedYear}`,
+          color: this.$vuetify.theme.dark ? 'teal darken-4' : 'teal lighten-5',
+          textClass: this.$vuetify.theme.dark ? 'teal--text text--lighten-3' : 'teal--text',
+        };
+      }
+      const isUp = active.yoyPercent >= 0;
+      return {
+        label: `YoY ${active.year}: ${isUp ? '+' : ''}${active.yoyPercent}%`,
+        color: this.$vuetify.theme.dark
+          ? (isUp ? 'green darken-4' : 'red darken-4')
+          : (isUp ? 'green lighten-5' : 'red lighten-5'),
+        textClass: this.$vuetify.theme.dark
+          ? (isUp ? 'green--text text--lighten-3' : 'red--text text--lighten-3')
+          : (isUp ? 'green--text' : 'red--text'),
+      };
+    },
+
   },
   watch: {
     chartMetric() {
