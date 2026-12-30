@@ -2169,7 +2169,7 @@ export default {
             refresh: forceRefresh,
           },
           {
-            timeout: 20000,
+            timeout: 60000,
           }
         );
         const data = res && res.data && res.data.data ? res.data.data : null;
